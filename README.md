@@ -45,14 +45,23 @@ copy of OrcaSlicer's engine (2.5.3) and the profiles for its printers, kept
 private to Beige. If you already have OrcaSlicer or another slicer installed, it
 isn't touched.
 
-A one-click installer (and `winget install beigeslicer`) is on the way. To run
-from the source code until then:
+**Install:** download `BeigeSlicer-<version>-setup.exe` from
+[Releases](https://github.com/ladbeige/beige-slicer/releases) and run it. It
+installs for your user only (no admin prompt), adds Beige Slicer to the Start
+menu, and updates in place when you run a newer one. Uninstalling keeps your
+settings. (`winget install beigeslicer` is on the way.)
+
+**Run from the source code** instead:
 
 1. Install [Python 3.12+](https://www.python.org/downloads/) (tick "Add to PATH").
 2. Download this repo (green **Code** button, **Download ZIP**) and unzip it.
 3. In that folder, run `pip install -r requirements.txt`, then
    `python get_orca.py` (downloads the engine, about 200 MB).
 4. Double-click **Start Beige Slicer.vbs**.
+
+**Build the installer yourself:** `python installer/build.py` (needs
+[Inno Setup 6](https://jrsoftware.org/isinfo.php)). It packs the app, the
+engine and Python's official embeddable build, all private to Beige.
 
 ## Your settings stay on your PC
 

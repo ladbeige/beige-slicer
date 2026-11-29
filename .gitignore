@@ -12,3 +12,6 @@ app/me/*
 orca/
 orca-download.zip
 orca-unpack/
+installer/stage/
+installer/cache/
+dist/

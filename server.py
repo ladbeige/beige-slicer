@@ -758,7 +758,7 @@ def fix_shortcut():
     ps = (f"$l=(New-Object -ComObject WScript.Shell).CreateShortcut('{q(ROOT.parent / 'Beige Slicer.lnk')}');"
           f"$l.TargetPath='{q(pyw)}';$l.Arguments='\"{q(ROOT / 'server.py')}\" --app';"
           f"$l.WorkingDirectory='{q(ROOT)}';$l.IconLocation='{q(APP_DIR / 'beige.ico')},0';"
-          "$l.Description='Beige Slicer: slice and print on the Flashforge AD5X';$l.Save()")
+          "$l.Description='Beige Slicer: slice and print on your 3D printers';$l.Save()")
     try:
         subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
                        creationflags=0x08000000, timeout=20, capture_output=True)  # no window
