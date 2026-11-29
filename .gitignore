@@ -9,3 +9,6 @@ my_printers.json
 *.bak
 app/me/*
 !app/me/README.txt
+orca/
+orca-download.zip
+orca-unpack/

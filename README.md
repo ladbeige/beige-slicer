@@ -1,8 +1,8 @@
 # Beige Slicer
 
 A simple slicer for people who just want to print. Drop in a model, pick what
-it's for (Everyday, Fast, Strong, Pretty) and press Print. Beige uses
-OrcaSlicer's engine underneath, with settings that are already tested on real
+it's for (Everyday, Fast, Strong, Pretty) and press Print. Beige has
+OrcaSlicer's engine built in, with settings that are already tested on real
 printers, and sends the print over Wi-Fi.
 
 Made by [ladbeige on YouTube](https://www.youtube.com/@ladbeige). Free and open source (GPL-3.0).
@@ -31,26 +31,26 @@ Made by [ladbeige on YouTube](https://www.youtube.com/@ladbeige). Free and open 
 | Flashforge AD5X (with the IFS for multi-colour) | ✓ tested |
 | Creality K1C (stock firmware) | ✓ tested |
 | Snapmaker U1 | ✓ tested |
-| Anything in OrcaSlicer, Orca-Flashforge or Snapmaker Orca | add it yourself (untested) |
+| Any printer in your own OrcaSlicer, Orca-Flashforge or Snapmaker Orca | add it yourself, settings and all (untested) |
 
 Klipper/Moonraker printers, Creality stock firmware and Flashforge's network
 protocol are all supported for sending. Others can slice and save the file.
 
 ## Install
 
-Windows 10 or 11. A one-click installer (and `winget install beigeslicer`) is
-on the way. Until then:
+Windows 10 or 11. **One install, nothing else needed**: Beige comes with its own
+copy of OrcaSlicer's engine (2.5.3) and the profiles for its printers, kept
+private to Beige. If you already have OrcaSlicer or another slicer installed, it
+isn't touched.
 
-1. Install the slicer for your printer (all free). Open it once, so it sets up
-   its printer profiles:
-   - **Flashforge AD5X**: [Orca-Flashforge](https://github.com/FlashForge/Orca-Flashforge/releases)
-   - **Creality K1C**: [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer/releases)
-   - **Snapmaker U1**: OrcaSlicer and [Snapmaker Orca](https://github.com/Snapmaker/OrcaSlicer/releases)
-   - **Your own printer**: whichever Orca-based slicer you already use
-2. Install [Python 3.12+](https://www.python.org/downloads/) (tick "Add to PATH").
-3. Download this repo (green **Code** button, **Download ZIP**) and unzip it.
-4. In that folder, run `pip install -r requirements.txt`.
-5. Double-click **Start Beige Slicer.vbs**.
+A one-click installer (and `winget install beigeslicer`) is on the way. To run
+from the source code until then:
+
+1. Install [Python 3.12+](https://www.python.org/downloads/) (tick "Add to PATH").
+2. Download this repo (green **Code** button, **Download ZIP**) and unzip it.
+3. In that folder, run `pip install -r requirements.txt`, then
+   `python get_orca.py` (downloads the engine, about 200 MB).
+4. Double-click **Start Beige Slicer.vbs**.
 
 ## Your settings stay on your PC
 

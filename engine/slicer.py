@@ -12,6 +12,7 @@ import tempfile
 from pathlib import Path
 
 from profiles import ProfileStore, vendor_dirs, user_dirs
+from paths import BUNDLED_EXE, BUNDLED_PROFILES, BUNDLED_LABEL
 import repair
 
 # Settings the app is allowed to change in the process profile.
@@ -35,11 +36,45 @@ _stores = {}
 def _store(printer):
     s = printer["slicer"]
     mine = bool(s.get("user_presets"))
-    key = (s["app_data"], s["vendor"], mine)
+    key = (s.get("profiles_dir") or s["app_data"], s["vendor"], mine)
     if key not in _stores:
-        _stores[key] = ProfileStore(vendor_dirs([s["app_data"]]), s["vendor"],
-                                    user_dirs([s["app_data"]]) if mine else ())
+        roots = [Path(s["profiles_dir"])] if s.get("profiles_dir") else vendor_dirs([s["app_data"]])
+        _stores[key] = ProfileStore(roots, s["vendor"], user_dirs([s["app_data"]]) if mine else ())
     return _stores[key]
+
+
+def use_bundled(printers):
+    """Point the built-in printers at Beige's own OrcaSlicer and profiles, when
+    they're installed with Beige. Each printer's "bundled" entry gives the
+    profile names in that version. Without them, the slicer set in
+    printers.json is used (handy for development)."""
+    if not (BUNDLED_EXE.is_file() and BUNDLED_PROFILES.is_dir()):
+        return printers
+    for p in printers.values():
+        b = p.get("bundled")
+        if not b:
+            continue
+        s = p["slicer"]
+        s.update(exe=[str(BUNDLED_EXE)], profiles_dir=str(BUNDLED_PROFILES), app_data=BUNDLED_LABEL,
+                 vendor=b.get("vendor", s["vendor"]))
+        s.pop("user_presets", None)
+        s["filaments"] = {**s.get("filaments", {}), **b.get("filaments", {})}
+        for nz, e in (b.get("nozzles") or {}).items():
+            cur = s.setdefault("nozzles", {}).setdefault(nz, {})
+            cur.update({k: v for k, v in e.items() if k != "filaments"})
+            if e.get("filaments"):
+                cur["filaments"] = {**cur.get("filaments", {}), **e["filaments"]}
+        for k in ("machine", "process"):
+            if b.get(k):
+                s[k] = b[k]
+        for k in ("machine_overrides", "bed_temps"):
+            if b.get(k):
+                s[k] = {**(s.get(k) or {}), **b[k]}
+        if b.get("drop_keys"):
+            s["drop_keys"] = b["drop_keys"]
+        if "start_gcode_replace" in b:
+            s["start_gcode_replace"] = b["start_gcode_replace"]
+    return printers
 
 
 def find_exe(printer):
@@ -59,7 +94,7 @@ def check(printer):
         s = printer["slicer"]
         for name in [s["machine"], s["process"]]:
             if not store.has(name):
-                problems.append(f"Profile missing: {name} (open {s['app_data']} once so it downloads its profiles)")
+                problems.append(f"Profile missing: {name}" + ("" if s.get("profiles_dir") else f" (open {s['app_data']} once so it downloads its profiles)"))
     return problems
 
 
@@ -271,6 +306,12 @@ def slice_parts(printer, parts, settings, materials, workdir, project=None, scal
     # Snapmaker-only variables that plain OrcaSlicer can't read).
     for old, new in (s.get("start_gcode_replace") or {}).items():
         machine["machine_start_gcode"] = (machine.get("machine_start_gcode") or "").replace(old, new)
+    # Printer values pinned to what was tested on the real printer (say, the
+    # AD5X's 0.8 mm retraction from Flashforge's own profile). Lists keep their
+    # length: one value per extruder.
+    for k, v in (s.get("machine_overrides") or {}).items():
+        cur = machine.get(k)
+        machine[k] = [str(v)] * len(cur) if isinstance(cur, list) and cur else str(v)
 
     # Layer height must stay inside what the machine allows.
     if "layer_height" in settings:
@@ -333,6 +374,10 @@ def slice_parts(printer, parts, settings, materials, workdir, project=None, scal
 
     notes += apply_start_options(printer, machine, settings.get("start") or {})
 
+    # Settings the slicer's command line trips over (OrcaSlicer 2.5.3 crashes on
+    # the U1's printer_extruder_id). Listed per printer in printers.json.
+    for k in printer["slicer"].get("drop_keys") or ():
+        machine.pop(k, None)
     for fn, data in (("machine.json", machine), ("process.json", process)):
         (work / fn).write_text(json.dumps(data, indent=1), encoding="utf-8")
     models = []

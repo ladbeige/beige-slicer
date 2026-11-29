@@ -6,6 +6,12 @@ from pathlib import Path
 
 APP = Path(__file__).resolve().parent.parent
 DATA = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "BeigeSlicer"
+
+# Beige's own copy of OrcaSlicer (the portable build) and its printer profiles.
+# Private to Beige: it never touches an OrcaSlicer the person installed.
+BUNDLED_EXE = APP / "orca" / "orca-slicer.exe"
+BUNDLED_PROFILES = APP / "orca-profiles"
+BUNDLED_LABEL = "OrcaSlicer 2.5.3 (built into Beige)"
 DATA.mkdir(parents=True, exist_ok=True)
 
 # Older versions kept settings next to server.py (or one folder up): bring them over.

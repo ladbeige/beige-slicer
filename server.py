@@ -39,6 +39,7 @@ PORT = 5185
 APP_DIR = ROOT / "app"
 CONFIG = DATA / "config.json"  # printer IP, serial and check code; stays on this PC
 PRINTERS = json.loads((ROOT / "engine" / "printers.json").read_text(encoding="utf-8"))
+slicer.use_bundled(PRINTERS)  # Beige's own OrcaSlicer, when installed with it
 import myprinters  # noqa: E402
 import batch  # noqa: E402
 import netscan  # noqa: E402

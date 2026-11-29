@@ -70,10 +70,14 @@ Your printer isn't one of the built-in three? See
 
 | Printer | Slices with | Sends with |
 |---|---|---|
-| Flashforge AD5X | Orca-Flashforge's AD5X profiles | Flashforge LAN API (IP, serial, check code) |
-| Creality K1C | OrcaSlicer's K1C profiles | Creality stock firmware (IP) |
-| Snapmaker U1 | Snapmaker Orca's U1 profiles | Moonraker (IP) |
+| Flashforge AD5X | Beige's built-in OrcaSlicer 2.5.3, AD5X profiles (Flashforge's 0.8 mm retraction kept) | Flashforge LAN API (IP, serial, check code) |
+| Creality K1C | Beige's built-in OrcaSlicer 2.5.3, K1C profiles | Creality stock firmware (IP) |
+| Snapmaker U1 | Beige's built-in OrcaSlicer 2.5.3, U1 profiles | Moonraker (IP) |
 | Your own | The Orca-based slicer you added it from | Moonraker, Creality, Flashforge, or save the file |
+
+The built-in engine lives in `orca\` and its profiles in `orca-profiles\`, both
+private to Beige. An OrcaSlicer you installed yourself is never used or changed
+for the built-in printers.
 
 ## Not yet
 
@@ -88,6 +92,8 @@ Your printer isn't one of the built-in three? See
 - `server.py`: the local app server (127.0.0.1 only, blocks requests from other sites)
 - `app/index.html`: the whole app page
 - `engine/slicer.py`: flattens the Orca profiles and runs the slicer command line
+- `orca/`, `orca-profiles/`: the built-in OrcaSlicer engine and its printer profiles
+- `get_orca.py`: downloads the engine when running from source
 - `engine/connect.py`: Flashforge LAN API, Moonraker, Creality stock firmware
 - `engine/printers.json`: one entry per built-in printer
 - `engine/myprinters.py`: adding your own printer from an Orca-based slicer

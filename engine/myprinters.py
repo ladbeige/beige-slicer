@@ -7,7 +7,7 @@ import json
 import re
 from pathlib import Path
 
-from paths import DATA
+from paths import DATA, BUNDLED_EXE, BUNDLED_PROFILES
 from profiles import ProfileStore, vendor_dirs, user_dirs
 
 FILE = DATA / "my_printers.json"
@@ -39,16 +39,80 @@ DRIVERS = {
 
 MATERIALS = ["PLA", "PLA-HS", "SILK", "MATTE", "PETG", "TPU", "ABS", "ASA"]
 _cache = {}
+_index_cache = {}
+
+# When a printer brand has no filament of its own for a material, use OrcaSlicer's
+# shared ones (the OrcaFilamentLibrary), like OrcaSlicer itself does.
+GENERIC = {"PLA": "Generic PLA", "PLA-HS": "Generic PLA High Speed", "SILK": "Generic PLA Silk",
+           "MATTE": "Generic PLA Matte", "PETG": "Generic PETG", "TPU": "Generic TPU",
+           "ABS": "Generic ABS", "ASA": "Generic ASA"}
 
 
 def _exe(app):
     return next((p for p in APPS[app]["exe"] if Path(p).is_file()), None)
 
 
-def _store(app):
-    if app not in _cache:
-        _cache[app] = ProfileStore(vendor_dirs([app]), "*", user_dirs([app]))
-    return _cache[app]
+def _roots(app):
+    """Where this app's system profiles are."""
+    prof = APPS[app].get("profiles")
+    if prof:
+        return [Path(prof)] if Path(prof).is_dir() else []
+    return vendor_dirs([app])
+
+
+def _users(app):
+    return () if APPS[app].get("profiles") else user_dirs([app])
+
+
+def _store(app, vendor):
+    """One brand's profiles (plus OrcaSlicer's shared filaments and the person's
+    own presets). Brands reuse names like "Generic PLA" and "fdm_process_common"
+    with different contents, so each brand is kept separate."""
+    key = (app, vendor)
+    if key not in _cache:
+        _cache[key] = ProfileStore(_roots(app), vendor, _users(app))
+    return _cache[key]
+
+
+def _read(f):
+    try:
+        data = json.loads(f.read_text(encoding="utf-8"))
+    except (ValueError, UnicodeDecodeError, OSError):
+        return None
+    return data if isinstance(data, dict) and "name" in data else None
+
+
+def _index(app):
+    """Every printer profile: {name: {"vendor", "data", "mine"}}. Reads only the
+    machine folders, so it's quick even with 140+ brands."""
+    if app in _index_cache:
+        return _index_cache[app]
+    idx = {}
+    for root in _roots(app):
+        for vdir in root.iterdir():
+            mdir = vdir / "machine"
+            if not vdir.is_dir() or vdir.name == "OrcaFilamentLibrary" or not mdir.is_dir():
+                continue
+            for f in mdir.rglob("*.json"):
+                data = _read(f)
+                if data:
+                    idx.setdefault(data["name"], {"vendor": vdir.name, "data": data, "mine": False})
+    # The person's own printers: their brand is the brand of what they're based on.
+    mine = {}
+    for d in _users(app):
+        for f in (d / "machine").glob("*.json") if (d / "machine").is_dir() else ():
+            data = _read(f)
+            if data:
+                mine[data["name"]] = data
+    for name, data in mine.items():
+        parent, seen = data.get("inherits"), {name}
+        while parent in mine and parent not in seen:
+            seen.add(parent)
+            parent = mine[parent].get("inherits")
+        if parent in idx:
+            idx[name] = {"vendor": idx[parent]["vendor"], "data": data, "mine": True}
+    _index_cache[app] = idx
+    return idx
 
 
 def _first(v):
@@ -56,18 +120,12 @@ def _first(v):
 
 
 def _vendor_of(app, name):
-    """The system vendor folder a preset (or what it inherits from) lives in."""
-    store = _store(app)
-    for n in store.chain(name):
-        for root in vendor_dirs([app]):
-            for vdir in root.iterdir():
-                if vdir.is_dir() and any(vdir.rglob(f"{n}.json")):
-                    return vdir.name
-    return None
+    hit = _index(app).get(name)
+    return hit["vendor"] if hit else None
 
 
-def _flat(app, name):
-    store = _store(app)
+def _flat(app, name, vendor=None):
+    store = _store(app, vendor or _vendor_of(app, name))
     merged = {}
     for n in reversed(store.chain(name)):
         merged.update(store.by_name[n])
@@ -78,32 +136,31 @@ def find():
     """Every printer we could add: [{app, app_label, name, mine, untested}]."""
     out = []
     for app in APPS:
-        if not _exe(app) or not vendor_dirs([app]):
+        if not _exe(app) or not _roots(app):
             continue
-        store = _store(app)
-        for name, data in store.by_name.items():
-            if store.kind.get(name) != "machine":
-                continue
-            mine = name in store.mine
-            if not mine and str(data.get("instantiation", "true")).lower() != "true":
-                continue
-            if not mine and not data.get("printer_model") and not data.get("inherits"):
-                continue
-            out.append({"app": app, "app_label": APPS[app]["label"], "name": name, "mine": mine,
+        for name, hit in _index(app).items():
+            data = hit["data"]
+            if not hit["mine"]:
+                if str(data.get("instantiation", "true")).lower() != "true":
+                    continue
+                if not data.get("printer_model") and not data.get("inherits"):
+                    continue
+            out.append({"app": app, "app_label": APPS[app]["label"], "name": name, "mine": hit["mine"],
                         "untested": bool(APPS[app].get("untested"))})
-    # Their own presets first, then by slicer and name.
-    return sorted(out, key=lambda m: (not m["mine"], m["app_label"], m["name"].lower()))
+    # Their own presets first, then other installed slicers, then the built-in list.
+    return sorted(out, key=lambda m: (not m["mine"], m["app"] == "Beige", m["app_label"], m["name"].lower()))
 
 
 def _compatible(app, machine, kind):
     """Process or filament presets made for this printer (or what it's based on)."""
-    store = _store(app)
+    vendor = _vendor_of(app, machine)
+    store = _store(app, vendor)
     family = set(store.chain(machine))
     out = []
     for name in store.by_name:
         if store.kind.get(name) != kind:
             continue
-        flat = _flat(app, name)
+        flat = _flat(app, name, vendor)
         if name not in store.mine and str(flat.get("instantiation", "true")).lower() != "true":
             continue
         cp = flat.get("compatible_printers") or []
@@ -116,8 +173,8 @@ def _compatible(app, machine, kind):
 
 def options(app, machine):
     """What to pick from once the printer is chosen: processes and filaments."""
+    store = _store(app, _vendor_of(app, machine))
     procs = _compatible(app, machine, "process")
-    store = _store(app)
 
     def layer(flat):
         try:
@@ -142,8 +199,8 @@ def guess_driver(app, machine):
         return "flashforge"
     if re.search(r"\bk1|ender-3 v3|creality hi\b", m):
         return "creality_k1"
-    if app == "BambuStudio":
-        return "none"
+    if app == "BambuStudio" or "bambu lab" in m:
+        return "none"   # Bambu printers use their own cloud/LAN system
     return "moonraker"
 
 
@@ -151,9 +208,10 @@ def build(app, machine, process=None, driver="moonraker", label=None):
     """A printers.json-style entry for this printer."""
     if app not in APPS or not _exe(app):
         raise ValueError(f"{app} isn't installed on this PC.")
-    store = _store(app)
-    if store.kind.get(machine) != "machine":
+    vendor = _vendor_of(app, machine)
+    if not vendor:
         raise ValueError(f"Couldn't find the printer profile {machine!r}.")
+    store = _store(app, vendor)
     opts = options(app, machine)
     if not opts["processes"]:
         raise ValueError(f"No print settings were found for {machine}. Open {APPS[app]['label']} once with this printer.")
@@ -174,22 +232,24 @@ def build(app, machine, process=None, driver="moonraker", label=None):
                 best = (score, f["name"])
         if best:
             table[want] = best[1]
+        elif store.has(GENERIC[want]):
+            table[want] = GENERIC[want]
     if "PLA" not in table:
         raise ValueError("No PLA filament preset was found for this printer.")
-    m = _flat(app, machine)
+    m = _flat(app, machine, vendor)
     pts = [tuple(float(c) for c in p.split("x")) for p in (m.get("printable_area") or ["0x0", "220x220"])]
     w = max(p[0] for p in pts) - min(p[0] for p in pts)
     d = max(p[1] for p in pts) - min(p[1] for p in pts)
     h = float(_first(m.get("printable_height")) or 250)
     nozzle = str(_first(m.get("nozzle_diameter")) or "0.4")
     extruders = len(m.get("nozzle_diameter") or [1]) if isinstance(m.get("nozzle_diameter"), list) else 1
-    vendor = _vendor_of(app, machine) or "*"
     drv = DRIVERS.get(driver) or DRIVERS["moonraker"]
     entry = {
         "label": label or re.sub(r"\s*-\s*Copy$", "", machine),
         "ready": True, "custom": True,
         "bed": [round(w), round(d), round(h)], "slots": max(1, extruders),
-        "slicer": {"app_data": app, "vendor": vendor, "exe": APPS[app]["exe"], "user_presets": True,
+        "slicer": {"app_data": APPS[app]["label"] if APPS[app].get("profiles") else app, "vendor": vendor,
+                   "exe": APPS[app]["exe"], "user_presets": not APPS[app].get("profiles"),
                    "machine": machine, "process": process, "filaments": table,
                    "nozzles": {nozzle: {"machine": machine, "process": process}}},
         "connection": {"driver": driver, "fields": drv["fields"], "help": drv["help"]},
@@ -197,6 +257,10 @@ def build(app, machine, process=None, driver="moonraker", label=None):
     }
     if APPS[app].get("replace"):
         entry["slicer"]["start_gcode_replace"] = APPS[app]["replace"]
+    if APPS[app].get("profiles"):
+        entry["slicer"]["profiles_dir"] = str(APPS[app]["profiles"])
+    if APPS[app].get("drop_keys"):
+        entry["slicer"]["drop_keys"] = APPS[app]["drop_keys"]
     if drv.get("default_port"):
         entry["connection"]["default_port"] = drv["default_port"]
     return entry

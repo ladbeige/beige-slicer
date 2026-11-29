@@ -8,10 +8,15 @@ Beige Slicer bundles these, each under its own licence:
 | [Archivo](https://github.com/Omnibus-Type/Archivo) | `app/fonts/archivo-*` | SIL Open Font License 1.1 |
 | [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | `app/fonts/jetbrains-mono-*` | SIL Open Font License 1.1 |
 
-Beige Slicer runs these separately installed programs and reads their printer
-profiles; they are not included here:
+Beige Slicer's slicing engine is OrcaSlicer, used unchanged:
 
-- [OrcaSlicer](https://github.com/SoftFever/OrcaSlicer) (AGPL-3.0)
-- Orca-Flashforge, Snapmaker Orca, Bambu Studio (each under its own licence)
+| What | Where | Licence |
+|---|---|---|
+| [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer) 2.5.3 portable build (downloaded by `get_orca.py`, included in the installer) | `orca/` | AGPL-3.0, see `orca/LICENSE.txt`. Source: https://github.com/OrcaSlicer/OrcaSlicer/tree/v2.5.3 |
+| OrcaSlicer 2.5.3 printer profiles for Flashforge, Creality, Snapmaker and its filament library | `orca-profiles/` | AGPL-3.0, see `orca-profiles/ORCASLICER-LICENSE.txt` |
+
+Beige runs OrcaSlicer as a separate program. To bring your own printer across,
+it also reads presets from slicers you have installed (OrcaSlicer,
+Orca-Flashforge, Snapmaker Orca, Bambu Studio); those aren't included here.
 
 Printer and brand names are used only to say which printers work.

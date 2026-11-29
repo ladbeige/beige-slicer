@@ -130,6 +130,12 @@
       "date": "2026-11-29",
       "firmware": "3.1.8",
       "note": "Slices, sends and prints over Wi-Fi with the IFS slots. Corner-lift and purge fixes added the same day, still to confirm on a bigger part."
+    },
+    "bundled": {
+      "vendor": "Flashforge",
+      "machine_overrides": {
+        "retraction_length": 0.8
+      }
     }
   },
   "u1": {
@@ -208,6 +214,56 @@
     "tested": {
       "date": "2026-11-29",
       "note": "Clean print from Discord (cardboard corner, corner ears), all four toolheads slice."
+    },
+    "bundled": {
+      "vendor": "Snapmaker",
+      "filaments": {
+        "PLA": "Generic PLA @U1 0.4 nozzle",
+        "PLA-HS": "Generic PLA High Speed @U1 0.4 nozzle",
+        "SILK": "Generic PLA Silk @U1 0.4 nozzle",
+        "PETG": "Generic PETG @U1 0.4 nozzle",
+        "TPU": "Generic TPU @U1 0.4 nozzle",
+        "ABS": "Snapmaker ABS @U1",
+        "ASA": "Snapmaker ASA @U1"
+      },
+      "nozzles": {
+        "0.4": {
+          "filaments": {
+            "PLA": "Generic PLA @U1 0.4 nozzle",
+            "PLA-HS": "Generic PLA High Speed @U1 0.4 nozzle",
+            "SILK": "Generic PLA Silk @U1 0.4 nozzle",
+            "PETG": "Generic PETG @U1 0.4 nozzle",
+            "TPU": "Generic TPU @U1 0.4 nozzle",
+            "ABS": "Snapmaker ABS @U1",
+            "ASA": "Snapmaker ASA @U1"
+          }
+        },
+        "0.6": {
+          "filaments": {
+            "PLA": "Generic PLA @U1 0.6 nozzle",
+            "PLA-HS": "Generic PLA High Speed @U1 0.6 nozzle",
+            "SILK": "Generic PLA Silk @U1 0.6 nozzle",
+            "PETG": "Generic PETG @U1 0.6 nozzle",
+            "TPU": "Generic TPU @U1 0.6 nozzle",
+            "ABS": "Snapmaker ABS @U1",
+            "ASA": "Snapmaker ASA @U1"
+          }
+        },
+        "0.8": {
+          "filaments": {
+            "PLA": "Generic PLA @U1 0.8 nozzle",
+            "PLA-HS": "Generic PLA High Speed @U1 0.8 nozzle",
+            "SILK": "Generic PLA Silk @U1 0.8 nozzle",
+            "PETG": "Generic PETG @U1 0.8 nozzle",
+            "TPU": "Generic TPU @U1 0.8 nozzle",
+            "ABS": "Snapmaker ABS @U1",
+            "ASA": "Snapmaker ASA @U1"
+          }
+        }
+      },
+      "drop_keys": [
+        "printer_extruder_id"
+      ]
     }
   },
   "k1c": {
@@ -264,6 +320,25 @@
       "firmware": "1.3.5.22",
       "nozzle": "0.6",
       "note": "Upload and start over the network on stock firmware. Thicker tops and a flow limit added after a gappy first print."
+    },
+    "bundled": {
+      "vendor": "Creality",
+      "filaments": {
+        "PLA": "Generic PLA @K1C-all",
+        "PLA-HS": "Hyper PLA @K1C-all",
+        "SILK": "Generic PLA-Silk @K1C-all",
+        "MATTE": "CR-PLA Matte @K1C-all",
+        "PETG": "Generic PETG @K1C-all",
+        "ABS": "Generic ABS @K1C-all",
+        "ASA": "Generic ASA @K1C-all",
+        "TPU": "Generic TPU @K1C-all"
+      },
+      "bed_temps": {
+        "PLA": 55,
+        "PLA-HS": 55,
+        "SILK": 55,
+        "MATTE": 55
+      }
     }
   }
 }
