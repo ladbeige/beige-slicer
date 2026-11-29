@@ -1362,7 +1362,12 @@ function render() {
 
   const slots = document.getElementById('slots');
   if (state.naming && !net.live) {
-    // Spools you set yourself: colour, material and a name for each.
+    // Spools you set yourself: colour, material and a name for each. Built once
+    // per opening (or after a change), so the 5-second status refresh doesn't
+    // close a dropdown or cut off typing.
+    const key = (net.info?.printer || '') + '|' + SLOTS.length;
+    if (slots.classList.contains('myspools') && render.spoolKey === key && !render.forceSpools) { /* keep the editor as it is */ } else {
+    render.spoolKey = key; render.forceSpools = false;
     slots.className = 'myspools'; slots.style.gridTemplateColumns = '';
     const mats = net.info?.printers.find(p => p.id === net.info.printer)?.materials || ['PLA', 'PETG', 'TPU', 'ABS', 'ASA'];
     slots.replaceChildren(...SLOTS.map((s, i) => {
@@ -1375,6 +1380,7 @@ function render() {
       nm.onchange = () => render();
       return el('div', { class: 'myspool' }, col, sel, nm);
     }));
+    }
   } else if (isMulti()) {
     slots.className = 'cmaps';
     slots.replaceChildren(...state.colors.map(c => {
@@ -1574,7 +1580,7 @@ function setMySpool(i, patch, redraw = true) {
   mySpoolStore[pid] = list;
   try { localStorage.setItem('beige-myspools', JSON.stringify(mySpoolStore)); } catch {}
   showMySpools();
-  if (redraw) { state.lastSlice = null; rebuild(); render(); }
+  if (redraw) { render.forceSpools = true; state.lastSlice = null; rebuild(); render(); }
 }
 
 // Recent files: kept in this app window's own storage, newest first.
