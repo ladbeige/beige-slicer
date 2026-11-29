@@ -38,6 +38,7 @@ reads those saved presets straight from your PC. You don't need to export anythi
 
 6. Give it a name and click **Add it**.
 7. Fill in the IP address (and anything else it asks for), then **Save and connect**.
+8. It gets its own pill at the top. Click it to print on it.
 
 ## What carries over, and what Beige adds
 

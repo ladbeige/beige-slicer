@@ -17,20 +17,32 @@ Want a photo on the empty screen? Put `printer.jpg` in `app\me`.
 
 ## Connect your printers (once)
 
-Click the printer button at the top right.
+Click the printer pill at the top right.
 
 1. **Find printers on my network.** Beige looks for Flashforge, Klipper
    (Moonraker) and Creality stock-firmware printers on your network and lists
    them. Press **Use this** to fill in a printer's details.
 2. Nothing found? (Common when the PC and printer are on different networks,
-   like an IoT or guest Wi-Fi.) Pick the printer and type its IP from the
-   printer's network screen.
+   like an IoT or guest Wi-Fi.) Press **Set one up by hand**, pick the printer
+   and type its IP from the printer's network screen.
 3. **Flashforge only: check code.** 8 characters, shown on the printer's network
    screen. Making a new code on the printer means entering it here again.
-4. **Save and connect.** The pill turns green.
+4. **Save and connect.**
 
-Each printer keeps its own connection, so you can switch between them without
-typing anything again.
+## Your printers at the top
+
+Every printer you've set up gets a pill at the top: **AD5X · ready**,
+**K1C · printing 42%**, **U1 · finished**. Green is ready, orange is busy, red
+can't be reached. The solid black pill is the one you're printing on.
+
+- Click another printer's pill to switch to it. Each printer keeps its own
+  connection, nozzle and spools, so nothing needs typing again.
+- Click the black pill to open **Printers**: every printer's status, with
+  **Pause**, **Resume** and **Cancel print** for the ones printing. Click a
+  printer's name to change its settings.
+- When a print finishes or is cancelled, press **All good, bed's clear** once
+  you've taken it off. (On Flashforge printers this also clears the "done"
+  screen over the network; if the printer refuses, tap Done on its screen.)
 
 Your printer isn't one of the built-in three? See
 [How to add your printer](How%20to%20add%20your%20printer.md).
@@ -60,14 +72,15 @@ Your printer isn't one of the built-in three? See
 - **Spools**: printers that report what's loaded (AD5X) show their real spools.
   Others (K1C, U1) remember the spools you set, per printer. A multicolour model on
   a one-nozzle printer gets a check with a one-tap "print in one colour".
-- **Watch** (top right): the printer's camera (Snapmaker U1, Flashforge's add-on
-  camera), an old phone (DroidCam or IP Webcam), a USB webcam, or live layers
+- **Watch** (top right): the printer's camera (live video from a Creality K1 or
+  K1C, pictures from a Snapmaker U1, Flashforge's add-on camera), an old phone (DroidCam or IP Webcam), a USB webcam, or live layers
   following the print.
 - **Total time, not just printing time**: adds heating and bed checks to the
   slicer's time. It **learns your printer**: every print sent from the app is
   timed, and later estimates use those real times.
 - **Before and after printing**: bed check (Quick, Normal or Skip), heat soak,
   park the head, bed grip (corner ears or a full brim), a tune when it's done.
+  Shown as one line until you press **Change**.
 
 ## Printers
 

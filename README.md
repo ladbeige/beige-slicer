@@ -14,7 +14,9 @@ Made by [ladbeige on YouTube](https://www.youtube.com/@ladbeige). Free and open 
 - **Goals, not 300 settings**: Everyday, Fast, Strong or Pretty set layer
   height, walls and infill for you. Works with 0.4, 0.6 and 0.8 nozzles.
 - **Sends over Wi-Fi** and starts the print, with a live view of the layers,
-  or the printer's camera.
+  or the printer's camera (live video on the K1C).
+- **All your printers at a glance**: one pill each at the top with live status.
+  Click one to print on it; pause, resume or cancel any of them from one list.
 - **Learns your printer**: every print records how long it really took, so the
   time estimates get closer the more you print.
 - **Batch printing**: want 40 of something? Tick your printers and Beige splits
