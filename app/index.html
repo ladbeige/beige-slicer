@@ -1766,7 +1766,8 @@ addEventListener('drop', e => { e.preventDefault(); depth = 0; mask.classList.re
 // server.py slices with OrcaSlicer (or the printer maker's Orca) and talks to the printer. Without it
 // (index.html opened straight from disk) the app still checks models.
 const net = { server: false, info: null, status: null, live: false, configured: false };
-const IDLE = ['ready', 'completed', 'cancel', 'standby', 'complete', 'cancelled'];
+// States that mean "free to print": Flashforge, Moonraker and Creality K1 words.
+const IDLE = ['ready', 'completed', 'cancel', 'standby', 'complete', 'cancelled', 'idle', 'finished', 'stopped'];
 const BUSY_WORDS = { printing: 'printing', pause: 'paused', pausing: 'pausing', heating: 'heating up', busy: 'busy',
   calibrate_doing: 'calibrating', canceling: 'cancelling', error: 'error', downloading: 'receiving a file', loading: 'loading filament' };
 
@@ -1955,6 +1956,8 @@ D('print').onclick = async () => {
     dlgShow({ title: 'Couldn\'t slice', msg: e.message, pairs: guessPairs(s), buttons: [closeBtn()] });
     return;
   }
+  // Ask the printer how it is right now, so "Print it" or "busy" is up to date.
+  await refreshStatus();
   showSliced(s);
 };
 
@@ -2263,7 +2266,7 @@ async function refreshFleet() {
     { pause: 'Pause', resume: 'Resume', cancel: 'Cancel print' }[a]);
   D('pfleet').replaceChildren(...rows.map(r => {
     const state = String(r.state || '').toLowerCase();
-    const busy = r.online && state && !IDLE.includes(state) && state !== 'idle' && state !== 'stopped' && state !== 'finished';
+    const busy = r.online && state && !IDLE.includes(state);
     const paused = state.startsWith('pause');
     const pct = r.progress != null ? Math.round(r.progress * (r.progress <= 1 ? 100 : 1)) : null;
     const words = !r.online ? (r.state === 'no connection' ? 'saves the file only' : 'not answering') : busy ? (BUSY_WORDS[state] || state) : 'ready';
