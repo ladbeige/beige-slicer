@@ -49,7 +49,9 @@ PRINTERS.update(myprinters.load())   # printers people added themselves
 JOBS = {}
 PROJECTS = {}  # uploaded 3MF files, sliced as they are
 SCAN = [None]  # the bed scan running now, if any
-LAST_SENT = {}  # the last print sent, so any window can follow its layers
+LAST_SENT = {}
+CLEARED = {}   # printer -> the finished file someone said was taken off the bed
+DONE_STATES = {"completed", "complete", "finished", "cancel", "cancelled", "stopped"}  # the last print sent, so any window can follow its layers
 MAX_UPLOAD = 300 * 1024 * 1024
 
 
@@ -280,7 +282,11 @@ class Handler(BaseHTTPRequestHandler):
                 return {**row, "online": False, "state": "no connection"}
             try:
                 st = connect.connect(pdef, pc).status()
-                return {**row, **{k: st.get(k) for k in ("online", "state", "progress", "file", "nozzle", "bed")}}
+                row = {**row, **{k: st.get(k) for k in ("online", "state", "progress", "file", "nozzle", "bed")}}
+                # Finished or cancelled and nobody has said the bed is clear yet.
+                done = str(st.get("state") or "").lower() in DONE_STATES
+                row["needsClear"] = done and CLEARED.get(pid) != (st.get("file") or "")
+                return row
             except Exception as e:
                 return {**row, "online": False, "error": str(e)}
         with ThreadPoolExecutor(8) as ex:
@@ -331,6 +337,8 @@ class Handler(BaseHTTPRequestHandler):
             m = re.fullmatch(r"/api/job/([0-9a-f]{12})/send", p)
             if m:
                 return self._send(m.group(1))
+            if p == "/api/clear":
+                return self._clear()
             if p == "/api/control":
                 return self._control()
             if p == "/api/myprinters/add":
@@ -673,6 +681,26 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("That link isn't allowed.")
         webbrowser.open(url)
         return self._json({"ok": True})
+
+    def _clear(self):
+        """"All good, bed's clear": remember it, and tell printers that need it."""
+        body = self._json_body()
+        pid = body.get("printer")
+        if pid not in PRINTERS:
+            raise ValueError("Unknown printer.")
+        printer = connect.connect(PRINTERS[pid], printer_cfg(load_config(), pid))
+        try:
+            st = printer.status()
+        except connect.PrinterError:
+            st = {}
+        note = None
+        if hasattr(printer, "clear"):
+            try:
+                printer.clear()
+            except connect.PrinterError as e:
+                note = str(e)
+        CLEARED[pid] = st.get("file") or ""
+        return self._json({"ok": True, "note": note})
 
     def _control(self):
         body = self._json_body()

@@ -155,6 +155,16 @@ class Flashforge:
             raise PrinterError(_ff_error(resp))
         return {"ok": True, "message": "Sent. The printer is starting." if start else "Sent to the printer's storage."}
 
+    def clear(self):
+        """The network version of tapping Done after a print, so the printer takes
+        the next file. Flashforge's own apps send this; not yet confirmed on every
+        model, so a refusal is reported, not hidden."""
+        r = _post_json(self.base + "/control", {**self._auth(),
+                       "payload": {"cmd": "stateCtrl_cmd", "args": {"action": "setClearPlatform"}}})
+        if r.get("code") != 0:
+            raise PrinterError("The printer didn't take the clear command. Tap Done on its screen instead.")
+        return {"ok": True}
+
     def control(self, action):
         cmd = {"pause": "pause", "resume": "continue", "cancel": "cancel"}[action]
         r = _post_json(self.base + "/control", {**self._auth(),

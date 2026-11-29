@@ -2270,8 +2270,21 @@ async function refreshFleet() {
     const paused = state.startsWith('pause');
     const pct = r.progress != null ? Math.round(r.progress * (r.progress <= 1 ? 100 : 1)) : null;
     const words = !r.online ? (r.state === 'no connection' ? 'saves the file only' : 'not answering') : busy ? (BUSY_WORDS[state] || state) : 'ready';
+    const doneWord = r.needsClear ? (state.startsWith('cancel') || state === 'stopped' ? 'cancelled' : 'finished') : null;
     const kids = [el('div', { class: 'row', style: 'justify-content:space-between;margin:0' },
-      el('b', {}, r.label), el('span', { class: 'note', style: 'margin:0' }, words + (busy && pct != null ? ` · ${pct}%` : '')))];
+      el('b', {}, r.label), el('span', { class: 'note', style: 'margin:0' }, (doneWord || words) + (busy && pct != null ? ` · ${pct}%` : '')))];
+    if (doneWord) {
+      if (r.file) kids.push(el('div', { class: 'note', style: 'margin:0' }, r.file));
+      kids.push(el('div', { class: 'row', style: 'justify-content:flex-start;margin:6px 0 0' },
+        el('button', { class: 'btn', type: 'button', onclick: async e => {
+          e.target.disabled = true;
+          try {
+            const res = await postJSON('/api/clear', { printer: r.printer });
+            pmsg(res.note ? `${r.label}: ${res.note}` : '');
+          } catch (err) { pmsg(err.message); }
+          refreshFleet(); setTimeout(refreshStatus, 800);
+        } }, 'All good, bed\'s clear')));
+    }
     if (busy) {
       if (r.file) kids.push(el('div', { class: 'note', style: 'margin:0' }, r.file));
       const bar = el('div', { class: 'progress' }, el('i')); bar.firstChild.style.width = (pct || 0) + '%';
