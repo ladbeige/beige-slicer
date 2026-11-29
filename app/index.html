@@ -66,6 +66,8 @@ svg.ico { width: 1em; height: 1em; vertical-align: -0.14em; flex: none; }
 .brand { display: flex; align-items: center; gap: 12px; pointer-events: auto; }
 .brand svg { width: 34px; height: 34px; }
 .brand .word { font: 900 34px/0.86 var(--font); letter-spacing: -0.045em; text-transform: uppercase; }
+.brand .word small { white-space: nowrap; }
+.brand .word small .by { display: block; margin-top: 3px; }
 .brand .word small { display: block; font: 600 12px/1 var(--mono); letter-spacing: .01em; text-transform: none; margin-top: 6px; color: var(--muted); }
 .pills { display: flex; }
 .pill { pointer-events: auto; background: var(--stock); border: 2px solid var(--ink); border-radius: 0; padding: 8px 12px; font: 500 12.5px/1 var(--mono); color: var(--ink); }
@@ -76,11 +78,11 @@ svg.ico { width: 1em; height: 1em; vertical-align: -0.14em; flex: none; }
 .fleetpills .pill { flex: none; white-space: nowrap; border-left: 0; }
 @media (max-width: 1400px) {
   /* Narrower windows: printers get their own row under v1.2 and Watch. */
-  .pills { flex-wrap: wrap; justify-content: flex-end; max-width: 440px; }
+  .pills { flex-wrap: wrap; justify-content: flex-end; max-width: 390px; }
   .fleetpills { flex-basis: 100%; max-width: 100%; justify-content: flex-start; margin-top: -2px; }
   .fleetpills .pill:first-child { border-left: 2px solid var(--ink); }
 }
-.pill.cur b { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.pill.cur, button.pill.cur:hover { background: var(--ink); color: var(--stock); }
 button.pill:hover { background: var(--ink); color: var(--stock); }
 .dot { display: inline-block; width: 9px; height: 9px; background: var(--muted); margin-right: 8px; vertical-align: 0; }
 .dot.on { background: var(--ok); }
@@ -98,7 +100,7 @@ h2 { font: 900 24px/1 var(--font); letter-spacing: -0.035em; margin: 0 0 14px; }
 h3 { font: 900 26px/1.05 var(--font); letter-spacing: -0.035em; }
 
 .btn { border: 2px solid var(--ink); background: transparent; color: var(--ink); border-radius: 0; padding: 8px 14px; font-weight: 650;
-  text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px; transition: background-color .12s, color .12s; }
+  text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .btn:hover { background: var(--ink); color: var(--stock); }
 .btn.primary { background: var(--orange); color: var(--on-orange); border-color: var(--ink); font-weight: 800; }
 .btn.primary:hover { background: var(--ink); color: var(--stock); }
@@ -119,15 +121,12 @@ h3 { font: 900 26px/1.05 var(--font); letter-spacing: -0.035em; }
 .goals { grid-template-columns: 1fr 1fr; }
 .seg { grid-template-columns: repeat(3, 1fr); }
 .slots, .cslots { grid-template-columns: repeat(4, 1fr); }
-.goal, .slot { border: 0; border-radius: 0; background: var(--stock); color: var(--ink); text-align: left; padding: 10px 12px; font-weight: 750; transition: background-color .12s, color .12s; }
+.goal, .slot { border: 0; border-radius: 0; background: var(--stock); color: var(--ink); text-align: left; padding: 10px 12px; font-weight: 750; }
 .goal { display: flex; flex-direction: column; justify-content: flex-start; }
 .goal small { display: block; color: var(--muted); font-size: 12.5px; font-weight: 450; margin-top: 2px; line-height: 1.3; }
 .goal:hover, .slot:hover { background: var(--stock-2); }
 .goal[aria-pressed="true"], .slot[aria-pressed="true"] { background: var(--ink); color: var(--stock); }
 .goal[aria-pressed="true"] small { color: color-mix(in srgb, var(--stock) 72%, transparent); }
-.goal.hot { grid-column: 1 / -1; }
-.goal.hot[aria-pressed="true"] { background: var(--orange); color: var(--on-orange); }
-.goal.hot[aria-pressed="true"] small { color: var(--on-orange); }
 .seg .goal { padding: 9px 10px; }
 
 .slot { text-align: center; padding: 12px 4px 10px; font: 600 12px/1.25 var(--mono); }
@@ -176,21 +175,35 @@ h3 { font: 900 26px/1.05 var(--font); letter-spacing: -0.035em; }
 .panel .summary dd { color: var(--lcd-text); border-color: rgba(255,255,255,.1); padding: 4px 0; }
 .panel .summary dt:first-of-type { grid-column: 1 / -1; padding: 0; }
 .panel .summary dd:first-of-type { grid-column: 1 / -1; text-align: left; font: 700 40px/1 var(--mono); letter-spacing: -0.05em; padding: 2px 0 8px; overflow: hidden; }
-.panel .summary dd.roll { animation: roll .42s cubic-bezier(.16,1,.3,1); }
-@keyframes roll { from { transform: translateY(38%); opacity: 0; filter: blur(3px); } }
+.panel .summary dd.facts { grid-column: 1 / -1; text-align: left; font: 500 13px/1.5 var(--mono); border: 0; padding: 0; }
+.panel .summary dd.facts + dd.facts { color: var(--lcd-dim); padding-bottom: 2px; }
+.printmore { display: flex; justify-content: flex-start; padding: 8px 22px 10px; }
 .print { width: 100%; border: 0; border-top: 3px solid var(--ink); padding: 16px 22px; font: 900 24px/1 var(--font); letter-spacing: -0.03em; text-align: left; justify-content: flex-start; }
 .btn.primary.print:hover { background: var(--ink); color: var(--stock); }
 #printnote { padding: 0 22px 12px; margin-top: 8px; }
-.note { color: var(--muted); font-size: 12.5px; margin: 8px 0 0; }
+.note { color: var(--muted); font-size: 12.5px; margin: 8px 0 0; text-wrap: pretty; }
+/* Before and after: one summary line until you want to change something */
+.startsum { display: flex; gap: 10px; align-items: baseline; justify-content: space-between; font: 500 13px/1.5 var(--mono); }
+#startopts { margin-top: 14px; }
+/* Spools you set yourself (printers that don't report theirs) */
+.myspools { display: grid; gap: 8px; }
+.slots.one { background: var(--stock); }
+.slots.one .slot { display: flex; align-items: center; gap: 12px; text-align: left; padding: 10px 12px; font-size: 13px; }
+.slots.one .slot i { margin: 0; width: 26px; height: 26px; }
+.myspool { display: grid; grid-template-columns: 38px 1fr 1fr; gap: 8px; align-items: center; }
+.myspool input[type=color] { width: 38px; height: 38px; padding: 0; border: 2px solid var(--ink); border-radius: 0; background: var(--stock); cursor: pointer; }
+.myspool select, .myspool input[type=text] { min-width: 0; font: 500 13px var(--mono); padding: 8px; border: 2px solid var(--ink); border-radius: 0; background: var(--stock); color: var(--ink); }
+/* printer dialog list: the row's name line picks which printer you're editing */
+.fleethead { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 10px; border: 0; background: transparent; padding: 6px 8px; margin: 0 -8px; width: calc(100% + 16px); text-align: left; color: var(--ink); }
+.fleethead:hover { background: var(--stock-2); }
+.fleethead[aria-pressed="true"] { background: var(--ink); color: var(--stock); }
+.fleethead span { font: 500 12.5px var(--mono); }
 .progress { height: 10px; background: transparent; border: 2px solid var(--ink); margin: 8px 0; }
 .progress i { display: block; height: 100%; background: var(--orange); }
 
 /* dialogs */
 .form { display: grid; gap: 12px; }
 [hidden] { display: none !important; }
-.printon { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 700; padding: 10px 22px; white-space: nowrap; }
-.printon select { flex: 1; min-width: 0; font: 500 13px var(--mono); padding: 6px 8px; border: 2px solid var(--ink); border-radius: 0; background: var(--stock); color: var(--ink); }
-#batchbtn { width: calc(100% - 44px) !important; margin: 8px 22px 0 !important; padding: 6px 10px; font-size: 13px; }
 @media (max-height: 900px) {
   .panel .summary dd:first-of-type { font-size: 32px !important; padding-bottom: 4px; }
   .panel .summary { padding: 10px 22px 6px; }
@@ -269,7 +282,7 @@ dialog a:hover { color: var(--orange); }
 /* bed scan map */
 #bdlg { max-width: 520px; }
 .bedmap { display: grid; gap: 2px; background: var(--ink); border: 2px solid var(--ink); margin: 10px 0 6px; }
-.bedmap div { aspect-ratio: 1.6; display: grid; place-items: center; font: 600 12px var(--mono); color: var(--ink); background: var(--stock); transition: background .3s; }
+.bedmap div { aspect-ratio: 1.6; display: grid; place-items: center; font: 600 12px var(--mono); color: var(--ink); background: var(--stock); }
 .bedmap div.todo { color: var(--muted); }
 .bedmap div.now { outline: 3px solid var(--orange); outline-offset: -3px; }
 .bedside { display: flex; justify-content: space-between; font: 500 11px var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
@@ -278,7 +291,7 @@ dialog a:hover { color: var(--orange); }
 .bedverdict { font-size: 15px; margin: 12px 0 4px; }
 .bedverdict b { font: 700 28px/1 var(--mono); display: block; margin-bottom: 4px; }
 
-/* v1.1: empty view, start-up screen, recent files, spool names, about, race mode */
+/* v1.1: empty view, start-up screen, recent files, spool names, about */
 .empty { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; text-align: center; padding: 120px 24px 80px; z-index: 1; pointer-events: none; }
 .empty b { font: 900 clamp(40px, 6vw, 84px)/.9 var(--font); letter-spacing: -0.05em; text-transform: uppercase; max-width: 9ch; }
 .empty span { font: 500 13px/1.5 var(--mono); color: var(--muted); }
@@ -288,9 +301,8 @@ dialog a:hover { color: var(--orange); }
 .boot b { font: 900 44px/.9 var(--font); letter-spacing: -0.05em; text-transform: uppercase; }
 .boot span { font: 500 13px/1.5 var(--mono); color: var(--muted); max-width: 46ch; }
 .boot.err b { color: var(--orange); }
-.boot i { display: block; height: 6px; width: 180px; margin: 6px auto 0; background: var(--orange); transform-origin: left; animation: crawl 1.4s cubic-bezier(.65,0,.35,1) infinite; }
+.boot i { display: block; height: 6px; width: 180px; margin: 6px auto 0; background: var(--orange); }
 .boot.err i { display: none; }
-@keyframes crawl { from { transform: scaleX(0); } 70%, to { transform: scaleX(1); } }
 .recent { margin-top: 12px; }
 .recent .optlabel { margin-bottom: 6px; }
 .recent .row { gap: 6px; }
@@ -305,8 +317,6 @@ dialog a:hover { color: var(--orange); }
 #adlg ul { margin: 6px 0 14px; padding-left: 18px; }
 #adlg li { margin: 4px 0; }
 #adlg .ver { font: 600 12px var(--mono); color: var(--muted); }
-.panel .summary.race { background-image: repeating-conic-gradient(var(--lcd-text) 0 25%, transparent 0 50%); background-size: 12px 12px; background-repeat: repeat-x; background-position: 0 0; animation: flag 1.2s linear infinite; padding-top: 22px; }
-@keyframes flag { to { background-position: 24px 0; } }
 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
@@ -330,7 +340,7 @@ setTimeout(() => { const b = document.getElementById('boot'); if (!b) return;
 <div class="app">
   <div class="view" id="view">
     <div class="topbar">
-      <div class="brand"><svg viewBox="0 0 34 34" aria-hidden="true"><rect x="3" y="24" width="28" height="6" fill="currentColor"/><rect x="6" y="16" width="22" height="6" fill="currentColor"/><rect x="10" y="8" width="14" height="6" fill="#e2531b"/></svg><div class="word">Beige<br>Slicer<small>for AD5X, K1C, U1 and more · made by <a href="https://www.youtube.com/@ladbeige" id="madeby" title="@ladbeige on YouTube">@ladbeige</a></small></div></div>
+      <div class="brand"><svg viewBox="0 0 34 34" aria-hidden="true"><rect x="3" y="24" width="28" height="6" fill="currentColor"/><rect x="6" y="16" width="22" height="6" fill="currentColor"/><rect x="10" y="8" width="14" height="6" fill="#e2531b"/></svg><div class="word">Beige<br>Slicer<small>for AD5X, K1C, U1 and more<span class="by">made by <a href="https://www.youtube.com/@ladbeige" id="madeby" title="@ladbeige on YouTube">@ladbeige</a></span></small></div></div>
       <span class="pills"><button class="pill" id="aboutbtn" title="About, what's new and settings">v1.2</button><button class="pill" id="watchbtn" title="Watch the printer">Watch</button>
       <span class="fleetpills" id="fleetpills"><button class="pill cur" id="conn" title="Printer settings"><span class="dot" id="conndot"></span><b id="connname">AD5X</b> · <span id="connstate">checking…</span></button></span></span>
     </div>
@@ -396,6 +406,8 @@ setTimeout(() => { const b = document.getElementById('boot'); if (!b) return;
 
     <section>
       <h2>Before and after</h2>
+      <div class="startsum"><span id="startsum"></span><button class="linkbtn" id="startedit" aria-expanded="false" aria-controls="startopts">Change</button></div>
+      <div id="startopts" hidden>
       <div class="opt"><div class="optlabel">Bed adhesion assist</div><div class="seg" id="optgrip"></div><p class="note" id="optgripnote"></p></div>
       <div class="opt"><div class="optlabel">Bed check</div><div class="seg" id="optbed"></div><p class="note"><span id="optbednote"></span> <button class="linkbtn" id="bedscanbtn">See your bed: scan it and show a map</button></p></div>
       <div class="opt"><div class="optlabel">Let the bed warm through first (heat soak)</div><div class="seg" id="optsoak"></div></div>
@@ -404,13 +416,13 @@ setTimeout(() => { const b = document.getElementById('boot'); if (!b) return;
       <label class="tick"><input type="checkbox" id="optflow"> Run the printer's own flow calibration first</label>
       <div class="opt"><div class="optlabel">Play a tune when it's done</div><div class="seg" id="opttune"></div>
         <p class="note"><span id="opttunenote"></span></p></div>
+      </div>
     </section>
 
     <section>
-      <label class="printon" id="printonrow" hidden>Print on <select id="printon"></select></label>
       <dl class="summary" id="summary"></dl>
       <button class="btn primary print" id="print" disabled>Load a model first</button>
-      <button class="btn" id="batchbtn" hidden>Batch: print lots across your printers</button>
+      <div class="printmore" id="printmore" hidden><button class="linkbtn" id="batchbtn">Or batch it: lots of copies across your printers</button></div>
       <p class="note" id="printnote">Rough guess for now. Slicing gives the real time.</p>
     </section>
   </aside>
@@ -480,16 +492,17 @@ setTimeout(() => { const b = document.getElementById('boot'); if (!b) return;
 
 <dialog id="pdlg">
   <h3 style="margin-top:0">Printers</h3>
-  <p class="msg" id="pmsg" hidden></p>
+  <p class="msg" id="pmsg" role="status" hidden></p>
   <div id="pfleet"></div>
   <div id="pjob"></div>
   <div class="form" id="pform">
     <div id="pscantop"></div>
-    <label>Printer <select id="pmodel"></select></label>
+    <label id="pmodelrow">Which printer <select id="pmodel"></select></label>
     <label id="pnozzlerow">Nozzle <select id="pnozzle"></select></label>
     <div class="row" style="gap:8px;margin:0;flex-wrap:wrap" id="ptools">
       <button class="btn" id="pscan" type="button">Find printers on my network</button>
       <button class="btn" id="paddbtn" type="button">Add my printer</button>
+      <button class="btn" id="psetup" type="button" hidden>Set one up by hand</button>
       <button class="btn" id="premove" type="button" hidden>Remove this printer</button>
     </div>
     <div id="pscanned"></div>
@@ -503,7 +516,6 @@ setTimeout(() => { const b = document.getElementById('boot'); if (!b) return;
       <button class="btn primary" id="paddgo" type="button">Add it</button>
     </div>
     <p class="note" id="pnote" hidden></p>
-    <button class="btn" id="pfind">Find my printer on this Wi-Fi</button>
     <div class="found" id="pfound"></div>
     <label>IP address <span class="row" style="gap:6px;margin:0"><input id="pip" placeholder="192.168.1.50" autocomplete="off" style="flex:1"><button class="btn" id="plook" type="button">Look up</button></span></label>
     <label id="pserialrow">Serial number <input id="pserial" placeholder="Starts with SN" autocomplete="off"></label>
@@ -513,7 +525,7 @@ setTimeout(() => { const b = document.getElementById('boot'); if (!b) return;
   </div>
   <div class="row" style="justify-content:flex-end;margin-top:14px">
     <button class="btn" id="pclose">Close</button>
-    <button class="btn primary" id="psave">Save and connect</button>
+    <button class="btn" id="psave">Save and connect</button>
   </div>
 </dialog>
 
@@ -1068,7 +1080,7 @@ function loadGeometry(geom, name, opts = {}) {
   const c = new THREE.Vector3(); g.boundingBox.getCenter(c);
   g.translate(-c.x, -c.y, -c.z);
   Object.assign(state, { name, base: g, rot: 0, scale: 1, turn: 0, supports: false, brim: false, repair: false, applied: [],
-    colors: opts.colors || null, faceTool: opts.faceTool || null, project: opts.project || null,
+    colors: opts.colors || null, faceTool: opts.faceTool || null, project: opts.project || null, oneColour: false,
     painted: !!opts.painted, notes: opts.notes || [], toolCount: opts.toolCount || 0, usedTools: null,
     sample: opts.sample || null, sampleLayer: null });
   if (state.colors && state.colors.length > 1) autoMap(state.colors);
@@ -1152,6 +1164,15 @@ function getIssues() {
     done: 'Brim added',
   });
 
+  if (isMulti() && SLOTS.length === 1) {
+    const pname = shortName(net.info?.printers.find(p => p.id === net.info.printer)?.label || 'This printer');
+    issues.push({
+      id: 'onecolour', title: 'One nozzle, one colour', detail: `The ${pname} prints from one spool, so the whole model comes out in ${SLOTS[0].name || matLabel(SLOTS[0].label)}. Pick a multicolour printer at the top to keep the colours.`,
+      fix: 'Print in one colour',
+      apply() { state.oneColour = true; return () => state.oneColour = false; },
+      done: 'Printing in one colour',
+    });
+  }
   if (isMulti()) {
     state.colors.forEach((c, k) => {
       if (SLOTS[c.slot]?.loaded) return;
@@ -1292,7 +1313,7 @@ function settings() {
     filament_slot: state.slot + 1,
     materials: materialsByTool(),
     start: { bed: state.start.bed, soak: state.start.soak, park: state.start.park, tune: state.start.tune },
-    ...(state.project ? { project: state.project } : {}),
+    ...(state.project && !state.oneColour ? { project: state.project } : {}),
     nozzle_temperature: mat.nozzle,
     hot_plate_temp: mat.bed,
     // Sticking, on every goal: a slow, gentle first layer, then speed builds up over
@@ -1308,7 +1329,8 @@ function settings() {
   };
 }
 
-const isMulti = () => !!(state.colors && state.colors.length > 1);
+// "Print in one colour" (single-nozzle printers) turns a multicolour model into one.
+const isMulti = () => !!(state.colors && state.colors.length > 1) && !state.oneColour;
 const slotMaterial = s => (s && s.loaded && s.label && s.label !== '—' ? s.label : s ? s.mat : 'PLA') || 'PLA';
 // One material per slicer filament index (for a 3MF, its own filament order).
 function materialsByTool() {
@@ -1339,14 +1361,28 @@ function render() {
       g.label, el('small', {}, g.desc))));
 
   const slots = document.getElementById('slots');
-  if (isMulti()) {
+  if (state.naming && !net.live) {
+    // Spools you set yourself: colour, material and a name for each.
+    slots.className = 'myspools'; slots.style.gridTemplateColumns = '';
+    const mats = net.info?.printers.find(p => p.id === net.info.printer)?.materials || ['PLA', 'PETG', 'TPU', 'ABS', 'ASA'];
+    slots.replaceChildren(...SLOTS.map((s, i) => {
+      const col = el('input', { type: 'color', value: /^#[0-9a-f]{6}$/i.test(s.color) ? s.color : '#888888', 'aria-label': `Colour of spool ${i + 1}` });
+      const sel = el('select', { 'aria-label': `Material of spool ${i + 1}` }, ...mats.map(m => { const o = el('option', { value: m }, matLabel(m, true)); if (m === s.label) o.selected = true; return o; }));
+      const nm = el('input', { type: 'text', value: s.name || '', placeholder: 'Colour name', maxlength: 24, 'aria-label': `Name of spool ${i + 1}` });
+      col.onchange = () => setMySpool(i, { color: col.value });
+      sel.onchange = () => setMySpool(i, { label: sel.value });
+      nm.oninput = () => setMySpool(i, { name: nm.value }, false);
+      nm.onchange = () => render();
+      return el('div', { class: 'myspool' }, col, sel, nm);
+    }));
+  } else if (isMulti()) {
     slots.className = 'cmaps';
     slots.replaceChildren(...state.colors.map(c => {
       const sw = el('i'); sw.style.background = c.color || '#888';
       return el('div', { class: 'cmap' },
         el('div', { class: 'cname' }, sw, el('b', {}, c.name),
           state.usedTools && !state.usedTools.includes(c.tool) ? el('small', {}, 'not used by this model') : c.parts ? el('small', {}, c.parts) : ''),
-        el('div', { class: 'cslots' }, ...SLOTS.map((s, i) => {
+        SLOTS.length < 2 ? '' : el('div', { class: 'cslots', style: `grid-template-columns:repeat(${SLOTS.length},1fr)` }, ...SLOTS.map((s, i) => {
           const dot = el('i'); dot.style.background = s.color;
           return el('button', { class: 'slot', 'aria-pressed': c.slot === i, title: s.loaded ? `Slot ${i + 1}: ${spoolName(i) || s.label}` : `Slot ${i + 1}: empty`,
             onclick: () => { c.slot = i; rebuild(); } }, dot, `${i + 1} · ${s.loaded ? s.label : '—'}`);
@@ -1354,10 +1390,16 @@ function render() {
     }));
   } else {
   slots.className = 'slots';
-  slots.replaceChildren(...SLOTS.map((s, i) => {
+  slots.style.gridTemplateColumns = `repeat(${SLOTS.length}, 1fr)`;
+  const num = i => SLOTS.length > 1 ? `${i + 1} · ` : '';
+  slots.classList.toggle('one', SLOTS.length === 1);
+  if (SLOTS.length === 1) {
+    const s = SLOTS[0], dot = el('i'); dot.style.background = s.color;
+    slots.replaceChildren(el('div', { class: 'slot' }, dot, el('span', {}, el('b', {}, matLabel(s.label)), ` · ${spoolName(0) || s.name}`)));
+  } else slots.replaceChildren(...SLOTS.map((s, i) => {
     const dot = el('i'); dot.style.background = s.color;
     return el('button', { class: 'slot', 'aria-pressed': state.slot === i, onclick: () => { state.slot = i; render(); } },
-      dot, `${i + 1} · ${s.loaded ? s.label : '—'}`, el('br'), s.loaded ? (spoolName(i) || s.name) : 'Empty');
+      dot, `${num(i)}${s.loaded ? matLabel(s.label) : '—'}`, el('br'), s.loaded ? (spoolName(i) || s.name) : 'Empty');
   }));
   if (state.naming) slots.replaceChildren(...SLOTS.map((s, i) => {
     const dot = el('i'); dot.style.background = s.color;
@@ -1368,13 +1410,19 @@ function render() {
   }));
   }
   document.getElementById('slotsnote')?.remove();
-  if (!net.live) slots.after(el('p', { class: 'note', id: 'slotsnote' }, 'Pretend spools. Connect the printer and the real ones show up.'));
+  D('namespools').textContent = state.naming ? 'Done' : net.live ? 'Name your spools' : SLOTS.length > 1 ? 'Change spools' : 'Change spool';
+  if (!net.live && !state.naming) {
+    const pname = shortName(net.info?.printers.find(p => p.id === net.info.printer)?.label || 'This printer');
+    slots.after(el('p', { class: 'note', id: 'slotsnote' }, net.status?.online
+      ? `The ${pname} doesn't say what's loaded, so tell it here.`
+      : `Can't see the ${pname} right now, so these are the spools you set.`));
+  }
 
   renderStart();
   const checks = document.getElementById('checks');
   const sum = document.getElementById('summary');
   const printBtn = document.getElementById('print');
-  D('batchbtn').hidden = !state.base || !net.server || isMulti() || !!state.project;
+  D('printmore').hidden = !state.base || !net.server || isMulti() || !!state.project;
   if (!state.base) { printBtn.disabled = true; printBtn.textContent = 'Load a model first'; sum.replaceChildren(); return; }
 
   const issues = getIssues();
@@ -1402,15 +1450,15 @@ function render() {
   const est = estimate(), goal = GOALS[state.goal];
   const prep = prepTime(), factor = timingModel().factor || 1;
   const sliced = state.lastSlice && state.lastSlice.key === sliceKey() ? state.lastSlice.secs : null;
-  const pairs = [[sliced ? 'Total time, sliced' : 'Total time, estimate', fmtTime((sliced ?? est.secs) * factor + prep.secs)], ['Getting ready', prepLabel(prep)], ['Filament', `~${est.grams.toFixed(0)} g`],
-    ['Quality', `${goal.label} · ${goal.layer} mm`], isMulti() ? ['Colours', `${state.colors.length}${state.painted ? ' (painted)' : ''}`] : ['Slot', `${state.slot + 1} · ${spoolName(state.slot) || (SLOTS[state.slot].label + ' ' + SLOTS[state.slot].name).trim()}`]];
-  sum.replaceChildren(...pairs.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]));
-  const big = sum.querySelector('dd');
-  if (big && render.lastTime !== undefined && render.lastTime !== big.textContent) big.classList.add('roll');
-  render.lastTime = big && big.textContent;
+  const pinfo = net.info?.printers.find(p => p.id === net.info.printer);
+  const sp = SLOTS[state.slot];
+  const what = isMulti() ? `${state.colors.length} colours${state.painted ? ' (painted)' : ''}` : `${matLabel(sp.label)} ${spoolName(state.slot) || sp.name}`.trim();
+  const big = el('dd', { title: 'Getting ready: ' + prepLabel(prep) }, fmtTime((sliced ?? est.secs) * factor + prep.secs));
+  sum.replaceChildren(el('dt', {}, sliced ? 'Total time, sliced' : 'Total time, estimate'), big,
+    el('dd', { class: 'facts' }, [pinfo && `${shortName(pinfo.label)} ${NOZ()} mm`, what, `~${est.grams.toFixed(0)} g`].filter(Boolean).join(' · ')),
+    el('dd', { class: 'facts' }, `${goal.label} ${goal.layer} mm · ${fmtTime(prep.secs)} warm-up`));
   printBtn.disabled = false;
   printBtn.textContent = issues.length ? 'Print it anyway' : 'Slice it';
-  sum.classList.remove('race');
 }
 
 // ---------- before / after printing ----------
@@ -1468,7 +1516,16 @@ function renderStart() {
   seg('optgrip', GRIP, 'grip', false);
   document.getElementById('optgripnote').textContent = GRIP_NOTES[state.start.grip] || '';
   document.getElementById('optflow').checked = !!state.start.flow;
+  const st = state.start;
+  D('startsum').textContent = [GRIP[st.grip]?.[0], `${BEDCHECK[st.bed]?.[0]} bed check`, st.soak ? `${SOAK[st.soak]?.[0]} soak` : 'no soak',
+    st.skirt && 'skirt', st.flow && 'flow check', st.park ? 'park' : 'no park', st.tune === 'off' ? 'quiet' : TUNES[st.tune]?.[0].toLowerCase()].filter(Boolean).join(' · ');
 }
+document.getElementById('startedit').onclick = e => {
+  const opts = document.getElementById('startopts'), open = opts.hidden;
+  opts.hidden = !open;
+  e.target.textContent = open ? 'Done' : 'Change';
+  e.target.setAttribute('aria-expanded', String(open));
+};
 document.getElementById('optpark').onchange = e => setStart({ park: e.target.checked });
 document.getElementById('optskirt').onchange = e => { setStart({ skirt: e.target.checked }); render(); };
 document.getElementById('optflow').onchange = e => { setStart({ flow: e.target.checked }); render(); };
@@ -1486,10 +1543,39 @@ function setSpoolName(i, v) {
 }
 document.getElementById('namespools').onclick = () => {
   state.naming = !state.naming;
-  document.getElementById('namespools').textContent = state.naming ? 'Done naming' : 'Name your spools';
   render();
-  if (state.naming) document.querySelector('#slots input:not([disabled])')?.focus();
+  if (state.naming) document.querySelector('#slots input:not([disabled]), #slots select')?.focus();
 };
+
+// Printers that don't report their spools (K1C, U1, or any printer while it's
+// offline) use spools you set, remembered per printer.
+const MAT_NAMES = { 'PLA-HS': ['HS PLA', 'High-speed PLA'], SILK: ['Silk', 'Silk PLA'], MATTE: ['Matte', 'Matte PLA'] };
+const matLabel = (m, long) => MAT_NAMES[m] ? MAT_NAMES[m][long ? 1 : 0] : m;
+const DEFAULT_SPOOLS = SLOTS.map(s => ({ label: s.label, name: s.name, color: s.color }));
+const mySpoolStore = (() => { try { return JSON.parse(localStorage.getItem('beige-myspools') || '{}'); } catch { return {}; } })();
+function mySpoolList() {
+  const pid = net.info?.printer || 'ad5x';
+  const n = net.info?.printers.find(p => p.id === pid)?.slots || 4;
+  const list = (mySpoolStore[pid] || []).slice(0, n);
+  while (list.length < n) list.push({ ...DEFAULT_SPOOLS[list.length % DEFAULT_SPOOLS.length] });
+  return list;
+}
+function showMySpools() {
+  const next = mySpoolList().map(s => ({ mat: normMat(s.label), label: s.label, name: s.name, color: s.color, loaded: true }));
+  if (JSON.stringify(next) === JSON.stringify(SLOTS)) return false;
+  SLOTS.splice(0, SLOTS.length, ...next);
+  if (state.slot >= SLOTS.length) state.slot = 0;
+  state.colors?.forEach(c => { if (c.slot >= SLOTS.length) c.slot = 0; });
+  return true;
+}
+function setMySpool(i, patch, redraw = true) {
+  const pid = net.info?.printer || 'ad5x', list = mySpoolList();
+  Object.assign(list[i], patch);
+  mySpoolStore[pid] = list;
+  try { localStorage.setItem('beige-myspools', JSON.stringify(mySpoolStore)); } catch {}
+  showMySpools();
+  if (redraw) { state.lastSlice = null; rebuild(); render(); }
+}
 
 // Recent files: kept in this app window's own storage, newest first.
 const RECENT_MAX = 6, RECENT_BYTES = 60 * 1024 * 1024;
@@ -1842,17 +1928,6 @@ async function refreshPills() {
 }
 setInterval(refreshPills, 5000);
 
-// "Print on": switch printer in one click. Each printer keeps its own
-// connection, so nothing needs typing again.
-function fillPrintOn() {
-  const ps = (net.info?.printers || []).filter(p => p.ready && !(p.problems || []).length && (p.driver === 'none' || p.connection?.ip));
-  D('printonrow').hidden = ps.length < 2;
-  D('printon').replaceChildren(...ps.map(p => {
-    const o = el('option', { value: p.id }, `${p.label} · ${p.connection?.nozzle || '0.4'} mm`);
-    if (p.id === net.info.printer) o.selected = true;
-    return o;
-  }));
-}
 
 async function refreshInfo() {
   try {
@@ -1860,7 +1935,7 @@ async function refreshInfo() {
     net.info = await api('/api/info');
     net.server = true;
     if (NOZ() !== before) { state.lastSlice = null; rebuild(); render(); refreshCoin(); }
-    fillPrintOn();
+    if (net.livePid !== net.info.printer) { net.live = false; showMySpools(); }
     if (net.fleet) renderPills(net.fleet); else setTimeout(refreshPills, 0);
     const p = net.info.printers.find(x => x.id === net.info.printer);
     document.getElementById('connname').textContent = p ? shortName(p.label) : 'Printer';
@@ -1881,18 +1956,18 @@ async function refreshInfo() {
 
 async function refreshStatus() {
   if (!net.server) return;
-  if (!net.configured) { net.live = false; setConn('off', 'not set up, tap to connect'); render(); return; }
+  if (!net.configured) { net.live = false; net.status = null; showMySpools(); setConn('off', 'not set up, tap to connect'); render(); return; }
   try { net.status = await api('/api/status'); } catch (e) { net.status = { online: false, error: e.message }; }
   const st = net.status;
-  if (!st.online) { net.live = false; setConn('off', 'can\'t reach the printer'); render(); return; }
+  if (!st.online) { net.live = false; showMySpools(); setConn('off', 'can\'t reach the printer'); render(); return; }
   if (st.slots && st.slots.length) {
     const live = st.slots.map(s => ({ slotId: s.slot, mat: normMat(s.material), label: s.material || '—', name: '', color: s.loaded ? s.color : 'transparent', loaded: s.loaded }));
     const changed = JSON.stringify(live) !== JSON.stringify(SLOTS);
     SLOTS.splice(0, SLOTS.length, ...live);
-    net.live = true;
+    net.live = true; net.livePid = net.info?.printer;
     if (state.slot >= SLOTS.length) state.slot = 0;
     if (changed && !SLOTS[state.slot].loaded) { const f = SLOTS.findIndex(s => s.loaded); if (f >= 0) state.slot = f; }
-  }
+  } else { net.live = false; showMySpools(); }
   const word = BUSY_WORDS[st.state];
   if (IDLE.includes(st.state)) setConn('on', 'ready');
   else if (st.state === 'printing' && st.progress != null) setConn('busy', `printing ${Math.round(st.progress * (st.progress <= 1 ? 100 : 1))}%`);
@@ -1987,7 +2062,7 @@ D('print').onclick = async () => {
     const thumb = thumbPNG();
     if (thumb) headers['X-Thumb'] = thumb;
     let body;
-    if (state.project) body = new ArrayBuffer(0);            // the server already has the 3MF
+    if (state.project && !state.oneColour) body = new ArrayBuffer(0);   // the server already has the 3MF
     else if (isMulti()) {
       const parts = toSTLParts(current.g);
       headers['X-Parts'] = b64(JSON.stringify(parts.map(x => ({ bytes: x.buf.byteLength, tool: x.tool }))));
@@ -2318,7 +2393,6 @@ function fillPrinterForm() {
   D('pserialrow').hidden = !p.fields.includes('serial');
   D('pcoderow').hidden = !p.fields.includes('checkCode');
   D('pportrow').hidden = !p.fields.includes('port');
-  D('pfind').hidden = true;
   const notes = [p.note, ...(p.problems || [])].filter(Boolean);
   if (p.custom && p.from) notes.unshift(`Added from ${p.from.app}: ${p.from.machine}, with ${p.from.process}. Beige's goals (layer height, walls, infill) go on top of these settings.`);
   if (p.tested && !p.problems?.length) notes.unshift(`Tested on a real ${p.label} (${p.tested.date}${p.tested.firmware ? ', firmware ' + p.tested.firmware : ''}). ${p.tested.note || ''}`);
@@ -2336,7 +2410,11 @@ function fillPrinterForm() {
   const c = p.connection || {};
   D('pip').value = c.ip || ''; D('pserial').value = c.serial || ''; D('pport').value = c.port || '';
   D('pcode').value = ''; D('pcode').placeholder = c.hasCheckCode ? 'Saved. Leave blank to keep it' : '8 characters';
+  D('psave').classList.remove('primary');
+  for (const b of D('pfleet').querySelectorAll('.fleethead')) b.setAttribute('aria-pressed', String(b.dataset.id === p.id));
 }
+// Save only asks for attention once something has changed.
+D('pform').addEventListener('input', () => D('psave').classList.add('primary'));
 // Every set-up printer at the top, with its own pause / resume / cancel.
 let fleetTimer = null;
 async function refreshFleet() {
@@ -2353,10 +2431,11 @@ async function refreshFleet() {
     const busy = r.online && state && !IDLE.includes(state);
     const paused = state.startsWith('pause');
     const pct = r.progress != null ? Math.round(r.progress * (r.progress <= 1 ? 100 : 1)) : null;
-    const words = !r.online ? (r.state === 'no connection' ? 'saves the file only' : 'not answering') : busy ? (BUSY_WORDS[state] || state) : 'ready';
-    const doneWord = r.needsClear ? (state.startsWith('cancel') || state === 'stopped' ? 'cancelled' : 'finished') : null;
-    const kids = [el('div', { class: 'row', style: 'justify-content:space-between;margin:0' },
-      el('b', {}, r.label), el('span', { class: 'note', style: 'margin:0' }, (doneWord || words) + (busy && pct != null ? ` · ${pct}%` : '')))];
+    const [dot, words] = pillState(r);
+    const doneWord = r.needsClear;
+    const kids = [el('button', { class: 'fleethead', type: 'button', 'data-id': r.printer, 'aria-pressed': String(D('pmodel').value === r.printer),
+      title: `Settings for ${r.label}`, onclick: () => { D('pmodel').value = r.printer; fillPrinterForm(); } },
+      el('b', {}, r.label), el('span', {}, el('span', { class: 'dot ' + dot }), words))];
     if (doneWord) {
       if (r.file) kids.push(el('div', { class: 'note', style: 'margin:0' }, r.file));
       kids.push(el('div', { class: 'row', style: 'justify-content:flex-start;margin:6px 0 0' },
@@ -2379,13 +2458,15 @@ async function refreshFleet() {
   }));
   // Nothing set up yet: finding printers is the first thing to do.
   const first = !rows.length;
+  D('pmodelrow').hidden = !first && !pdlg.byHand && rows.some(r => r.printer === D('pmodel').value);
+  D('psetup').hidden = first || !D('pmodelrow').hidden;
   D('pscan').classList.toggle('primary', first);
   if (first && D('pscan').parentElement !== D('pscantop')) D('pscantop').append(D('pscan'));
   if (!first && D('pscan').parentElement !== D('ptools')) D('ptools').prepend(D('pscan'));
 }
 function openPrinter() {
   pmsg(''); D('pfound').replaceChildren(); D('pjob').replaceChildren();
-  D('pscanned').replaceChildren(); D('padd').hidden = true;
+  D('pscanned').replaceChildren(); D('padd').hidden = true; pdlg.byHand = false;
   if (!fleetTimer) fleetTimer = setInterval(refreshFleet, 5000);
   setTimeout(refreshFleet, 0);
   if (!net.server) {
@@ -2400,37 +2481,12 @@ function openPrinter() {
     return o;
   }));
   fillPrinterForm();
-  const st = null;
-  if (st) {
-    const pct = st.progress != null ? Math.round(st.progress * (st.progress <= 1 ? 100 : 1)) : null;
-    const bar = el('div', { class: 'progress' }, el('i')); bar.firstChild.style.width = (pct || 0) + '%';
-    const ctl = a => el('button', { class: 'btn', onclick: async () => { try { await postJSON('/api/control', { action: a }); setTimeout(refreshStatus, 1000); pdlg.close(); } catch (e) { pmsg(e.message); } } },
-      { pause: 'Pause', resume: 'Resume', cancel: 'Cancel print' }[a]);
-    D('pjob').replaceChildren(
-      el('div', { class: 'dims' }, `${BUSY_WORDS[st.state] || st.state}${st.file ? ' · ' + st.file : ''}${pct != null ? ' · ' + pct + '%' : ''}`),
-      bar,
-      el('div', { class: 'row', style: 'justify-content:flex-start;margin-bottom:14px' },
-        ...(st.state === 'pause' ? [ctl('resume')] : st.state === 'printing' ? [ctl('pause')] : []), ctl('cancel')));
-  }
   pdlg.showModal();
 }
 D('conn').onclick = openPrinter;
 D('pmodel').onchange = fillPrinterForm;
+D('psetup').onclick = () => { pdlg.byHand = true; D('pmodelrow').hidden = false; D('psetup').hidden = true; D('pmodel').focus(); };
 D('pclose').onclick = () => pdlg.close();
-D('pfind').onclick = async () => {
-  const btn = D('pfind'); btn.disabled = true; btn.textContent = 'Looking…'; pmsg('');
-  try {
-    const { printers } = await postJSON('/api/discover');
-    if (!printers.length && D('pip').value.trim()) { btn.disabled = false; btn.textContent = 'Find my printer on this Wi-Fi'; return lookUp(); }
-    if (!printers.length) {
-      pmsg('No printer answered the search. That often happens when the PC and printer are on different Wi-Fi networks (like an IoT or guest network). Type the IP from the printer screen (Settings, Network) and press Look up.');
-      D('pip').focus();
-    }
-    D('pfound').replaceChildren(...printers.map(p => el('button', { class: 'btn', onclick: () => { D('pip').value = p.ip; if (p.serial) D('pserial').value = p.serial; D('pcode').focus(); } },
-      `${p.name || 'Flashforge printer'} · ${p.ip}${p.serial ? ' · ' + p.serial : ''}`)));
-  } catch (e) { pmsg(e.message); }
-  btn.disabled = false; btn.textContent = 'Find my printer on this Wi-Fi';
-};
 // Ask one IP directly. Works when the search can't cross networks.
 async function lookUp() {
   const btn = D('plook'), ip = D('pip').value.trim();
@@ -2668,22 +2724,21 @@ function useFound(f) {
   pmsg(`Pick ${f.name} below, then Add it. The IP (${f.ip}) is filled in for you after.`);
 }
 
-D('printon').onchange = async () => {
-  const sel = D('printon'); sel.disabled = true;
-  await switchPrinter(sel.value);
-  sel.disabled = false;
-};
 
 D('plook').onclick = lookUp;
 D('pip').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); lookUp(); } };
 D('psave').onclick = async () => {
   const btn = D('psave'); btn.disabled = true; pmsg('');
   try {
-    await postJSON('/api/config', { printer: D('pmodel').value, nozzle: D('pnozzle').value, ip: D('pip').value, serial: D('pserial').value, checkCode: D('pcode').value, port: D('pport').value });
+    const pid = D('pmodel').value, select = pid === net.info.printer || !net.configured;
+    await postJSON('/api/config', { printer: pid, select, nozzle: D('pnozzle').value, ip: D('pip').value, serial: D('pserial').value, checkCode: D('pcode').value, port: D('pport').value });
     await refreshInfo();
     state.lastSlice = null; rebuild(); render(); refreshCoin();
-    if (net.status?.online) pdlg.close();
-    else pmsg(net.status?.error || 'Saved, but the printer didn\'t answer. Check the IP address.');
+    let ok = select && net.status?.online, why = select && net.status?.error;
+    if (!select) { const r = (await api('/api/fleet')).printers.find(x => x.printer === pid); ok = r?.online; why = r?.error; }
+    if (ok) pdlg.close();
+    else { pmsg(why || 'Saved, but the printer didn\'t answer. Check the IP address.'); refreshFleet(); }
+    D('psave').classList.remove('primary');
   } catch (e) { pmsg(e.message); }
   btn.disabled = false;
 };

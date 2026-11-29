@@ -391,9 +391,11 @@ class Handler(BaseHTTPRequestHandler):
             cfg["printers"][old] = {k: cfg[k] for k in CONN_KEYS if k in cfg}
         for k in CONN_KEYS:
             cfg.pop(k, None)
-        if body.get("printer") in PRINTERS:
+        # Settings can be saved for any printer; "select" also makes it the one you print on.
+        if body.get("printer") in PRINTERS and body.get("select", True):
             cfg["printer"] = body["printer"]
-        pid = cfg.get("printer") if cfg.get("printer") in PRINTERS else "ad5x"
+        pid = body["printer"] if body.get("printer") in PRINTERS else (
+            cfg.get("printer") if cfg.get("printer") in PRINTERS else "ad5x")
         own = cfg["printers"].setdefault(pid, {})
         for k in ("ip", "serial", "port"):
             if k in body:

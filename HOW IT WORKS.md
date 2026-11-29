@@ -57,6 +57,9 @@ Your printer isn't one of the built-in three? See
   slices each printer's plate with its own profile, splits the copies so they all
   finish about the same time, then starts every printer after one "beds clear"
   check. Try again or print again without slicing again.
+- **Spools**: printers that report what's loaded (AD5X) show their real spools.
+  Others (K1C, U1) remember the spools you set, per printer. A multicolour model on
+  a one-nozzle printer gets a check with a one-tap "print in one colour".
 - **Watch** (top right): the printer's camera (Snapmaker U1, Flashforge's add-on
   camera), an old phone (DroidCam or IP Webcam), a USB webcam, or live layers
   following the print.
@@ -85,7 +88,6 @@ for the built-in printers.
   preview colours whole parts).
 - 3MF models keep the designer's orientation (no "better way up" check).
 - Batch works with single-colour models (not 3MF projects).
-- The filament slots panel is built around the AD5X's 4-slot IFS.
 
 ## How it fits together
 
