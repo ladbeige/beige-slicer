@@ -307,8 +307,8 @@ setTimeout(() => { const b = document.getElementById('boot'); if (!b) return;
 <div class="app">
   <div class="view" id="view">
     <div class="topbar">
-      <div class="brand"><svg viewBox="0 0 34 34" aria-hidden="true"><rect x="3" y="24" width="28" height="6" fill="currentColor"/><rect x="6" y="16" width="22" height="6" fill="currentColor"/><rect x="10" y="8" width="14" height="6" fill="#e2531b"/></svg><div class="word">Beige<br>Slicer<small>for the Flashforge AD5X · made by <a href="https://www.youtube.com/@ladbeige" id="madeby" title="@ladbeige on YouTube">@ladbeige</a></small></div></div>
-      <span class="pills"><button class="pill" id="aboutbtn" title="About, what's new and settings">v1.1</button><button class="pill" id="watchbtn" title="Watch the printer">Watch</button>
+      <div class="brand"><svg viewBox="0 0 34 34" aria-hidden="true"><rect x="3" y="24" width="28" height="6" fill="currentColor"/><rect x="6" y="16" width="22" height="6" fill="currentColor"/><rect x="10" y="8" width="14" height="6" fill="#e2531b"/></svg><div class="word">Beige<br>Slicer<small>for AD5X, K1C, U1 and more · made by <a href="https://www.youtube.com/@ladbeige" id="madeby" title="@ladbeige on YouTube">@ladbeige</a></small></div></div>
+      <span class="pills"><button class="pill" id="aboutbtn" title="About, what's new and settings">v1.2</button><button class="pill" id="watchbtn" title="Watch the printer">Watch</button>
       <button class="pill" id="conn" title="Printer connection"><span class="dot" id="conndot"></span><b id="connname">AD5X</b> · <span id="connstate">checking…</span></button></span>
     </div>
     <div class="empty" id="empty"><img src="me/printer.jpg" alt="" onerror="this.remove()"><b>Drop a model anywhere</b><span>STL or 3MF. Or grab one of mine on the right.</span></div>
@@ -418,9 +418,18 @@ setTimeout(() => { const b = document.getElementById('boot'); if (!b) return;
 </dialog>
 
 <dialog id="adlg">
-  <h3 style="margin-top:0">Beige Slicer <span class="ver" id="aver">1.1</span></h3>
-  <p>Made by <a href="https://www.youtube.com/@ladbeige" id="madeby2">@ladbeige on YouTube</a> for my AD5X, and yours.</p>
-  <div class="optlabel">What's new in 1.1</div>
+  <h3 style="margin-top:0">Beige Slicer <span class="ver" id="aver">1.2</span></h3>
+  <p>Made by <a href="https://www.youtube.com/@ladbeige" id="madeby2">@ladbeige on YouTube</a> for my printers, and yours. Free and open source (GPL-3.0).</p>
+  <div class="optlabel">What's new in 1.2</div>
+  <ul>
+    <li>Three tested printers: Flashforge AD5X, Creality K1C and Snapmaker U1.</li>
+    <li>Add your own printer from any Orca-based slicer, settings and all.</li>
+    <li>Batch printing: lots of copies, split across your printers so they finish together.</li>
+    <li>Find printers on my network: one button finds them all.</li>
+    <li>Nozzle sizes: 0.4, 0.6 and 0.8, with layer heights to match.</li>
+    <li>Snapmaker U1 camera in Watch.</li>
+  </ul>
+  <div class="optlabel">In 1.1</div>
   <ul>
     <li>See your bed: the app scans it at 25 spots and draws a map of the high and low bits.</li>
     <li>Bed adhesion assist: corner ears (anchors on sharp corners only) or a full brim.</li>
@@ -1381,7 +1390,7 @@ function render() {
 // ---------- before / after printing ----------
 const BEDCHECK = { quick: ['Quick', 'Only where it prints, 9 spots'], normal: ['Normal', 'Whole bed, the printer\'s own check'], off: ['Skip', 'Use the last check'] };
 const BED_NOTES = {
-  quick: 'Probes a 3 × 3 grid over just the area being printed, then heats the nozzle. Not tried on a stock AD5X yet: run the stock test (checkpoint 5) to confirm the printer accepts it.',
+  quick: 'Probes a 3 × 3 grid over just the area being printed, then heats the nozzle.',
   normal: 'The printer scans the whole bed before every print. Slowest, safest.',
   off: 'Uses the last saved check. Fine if nothing has moved or been cleaned since.',
 };
@@ -1392,7 +1401,7 @@ const GRIP_NOTES = {
   brim: 'A 5 mm ring stuck to the whole outline. Grippiest, takes a bit more cleaning up.',
 };
 const TUNES = { off: ['Off', 'Quiet'], chime: ['Chime', 'Three notes'], fanfare: ['Fanfare', 'A bit extra'] };
-const TUNE_NOTE = "From the printer's own speaker, right at the end of the print. Not confirmed on the AD5X yet: if it stays quiet, the printer doesn't do beeps.";
+const TUNE_NOTE = "From the printer's own speaker, right at the end of the print. Some printers have no speaker, so it stays quiet.";
 const SPEED_QUIPS = ['Max speed, max acceleration. Expect ringing, rough walls and maybe a bit of spaghetti.',
   'Everything flat out. If it survives, it was a good day.', 'Walls will ring like a bell. That\'s the fun part.',
   'No brakes. Stay close and keep a hand near the pause button.'];
@@ -1620,7 +1629,7 @@ async function loadFile(fileOrList) {
       return;
     }
     if (files.length === 1) { loadGeometry(loader.parse(await files[0].arrayBuffer()), files[0].name); rememberFiles(files); return; }
-    if (files.length > 4) { showMsg(`That's ${files.length} files. The AD5X has 4 slots, so use up to 4 (one per colour).`); return; }
+    if (files.length > 4) { showMsg(`That's ${files.length} files. Use up to 4 (one per colour).`); return; }
     // Several STLs exported from one design: keep their positions, one colour each.
     const geoms = [];
     for (const f of files) geoms.push(posOnly(loader.parse(await f.arrayBuffer())));
@@ -1745,7 +1754,7 @@ addEventListener('dragover', e => e.preventDefault());
 addEventListener('drop', e => { e.preventDefault(); depth = 0; mask.classList.remove('on'); loadFile(e.dataTransfer.files); });
 
 // ---------- local server: real slicing + the printer over Wi-Fi ----------
-// server.py slices with Orca-Flashforge and talks to the printer. Without it
+// server.py slices with OrcaSlicer (or the printer maker's Orca) and talks to the printer. Without it
 // (index.html opened straight from disk) the app still checks models.
 const net = { server: false, info: null, status: null, live: false, configured: false };
 const IDLE = ['ready', 'completed', 'cancel', 'standby', 'complete', 'cancelled'];
@@ -2110,7 +2119,7 @@ async function startSource() {
     }
     const url = st.camera || (ip ? `http://${ip}:8080/?action=stream` : '');
     if (!st.camera) return wset(el('b', {}, 'Your printer has no camera'),
-      el('div', {}, 'The AD5X doesn\'t come with one, and the printer isn\'t reporting a camera stream. If you fit Flashforge\'s camera, it shows up here by itself.'),
+      el('div', {}, 'This printer isn\'t reporting a camera stream. If it has one (like Flashforge\'s add-on camera), it shows up here by itself.'),
       el('div', {}, 'Meanwhile, use an old phone (Phone) or a webcam on this PC (USB webcam).'),
       url ? el('button', { class: 'btn', onclick: () => streamImg(url, 'Nothing answered at the usual camera address.') }, 'Try the usual camera address anyway') : '');
     return streamImg(url, 'The printer reports a camera, but its stream didn\'t load.');
@@ -2223,7 +2232,7 @@ function fillPrinterForm() {
 function openPrinter() {
   pmsg(''); D('pfound').replaceChildren(); D('pjob').replaceChildren();
   if (!net.server) {
-    pmsg('The app server isn\'t running. Close this page and double-click "Start Beige Slicer.bat" in the ad5x folder.');
+    pmsg('The app server isn\'t running. Close this page and open Beige Slicer from the Start menu (or double-click Start Beige Slicer.vbs).');
     D('pform').hidden = true; D('psave').hidden = true; pdlg.showModal(); return;
   }
   D('pform').hidden = false; D('psave').hidden = false;

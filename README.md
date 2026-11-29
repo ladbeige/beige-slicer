@@ -38,16 +38,19 @@ protocol are all supported for sending. Others can slice and save the file.
 
 ## Install
 
-Windows 10 or 11.
+Windows 10 or 11. A one-click installer (and `winget install beigeslicer`) is
+on the way. Until then:
 
-1. Install [OrcaSlicer](https://github.com/SoftFever/OrcaSlicer/releases) (free).
-   Beige uses it to slice. For the AD5X, Orca-Flashforge works too.
+1. Install the slicer for your printer (all free). Open it once, so it sets up
+   its printer profiles:
+   - **Flashforge AD5X**: [Orca-Flashforge](https://github.com/FlashForge/Orca-Flashforge/releases)
+   - **Creality K1C**: [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer/releases)
+   - **Snapmaker U1**: OrcaSlicer and [Snapmaker Orca](https://github.com/Snapmaker/OrcaSlicer/releases)
+   - **Your own printer**: whichever Orca-based slicer you already use
 2. Install [Python 3.12+](https://www.python.org/downloads/) (tick "Add to PATH").
 3. Download this repo (green **Code** button, **Download ZIP**) and unzip it.
 4. In that folder, run `pip install -r requirements.txt`.
 5. Double-click **Start Beige Slicer.vbs**.
-
-An installer (and `winget install beigeslicer`) is on the way.
 
 ## Your settings stay on your PC
 

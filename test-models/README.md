@@ -15,8 +15,3 @@ Note how easily supports come off and how the underside looks (1-5).
 | PLA | Pretty | Tree | 0.15 | 3 | | |
 | PLA | Fast | Tree | 0.25 | 1 | | |
 | PETG | Everyday | Tree | 0.28 | 3 | | |
-
-## Speed test
-Pick **Speed test** in the app: 0.32 mm layers, 2 walls, 5% infill, 600 mm/s,
-20,000 mm/s² acceleration (AD5X advertised maximums, not yet verified), first layer
-kept at 60 mm/s so it sticks. Print the coin and time it. Quality is not the point.
