@@ -1,0 +1,73 @@
+# Beige Slicer
+
+A simple slicer for people who just want to print. Drop in a model, pick what
+it's for (Everyday, Fast, Strong, Pretty) and press Print. Beige uses
+OrcaSlicer's engine underneath, with settings that are already tested on real
+printers, and sends the print over Wi-Fi.
+
+Made by [ladbeige on YouTube](https://www.youtube.com/@ladbeige). Free and open source (GPL-3.0).
+
+## What it does
+
+- **Checks your model first**: overhangs, thin bits, holes, whether it needs
+  supports. One-click fixes.
+- **Goals, not 300 settings**: Everyday, Fast, Strong or Pretty set layer
+  height, walls and infill for you. Works with 0.4, 0.6 and 0.8 nozzles.
+- **Sends over Wi-Fi** and starts the print, with a live view of the layers,
+  or the printer's camera.
+- **Learns your printer**: every print records how long it really took, so the
+  time estimates get closer the more you print.
+- **Batch printing**: want 40 of something? Tick your printers and Beige splits
+  the copies between them so they all finish about the same time. One
+  "beds clear" check, then every printer starts.
+- **Finds printers on your network** with one button.
+- **Bring your own printer** from any Orca-based slicer, settings and all. See
+  [How to add your printer](How%20to%20add%20your%20printer.md).
+
+## Printers
+
+| Printer | Status |
+|---|---|
+| Flashforge AD5X (with the IFS for multi-colour) | ✓ tested |
+| Creality K1C (stock firmware) | ✓ tested |
+| Snapmaker U1 | ✓ tested |
+| Anything in OrcaSlicer, Orca-Flashforge or Snapmaker Orca | add it yourself (untested) |
+
+Klipper/Moonraker printers, Creality stock firmware and Flashforge's network
+protocol are all supported for sending. Others can slice and save the file.
+
+## Install
+
+Windows 10 or 11.
+
+1. Install [OrcaSlicer](https://github.com/SoftFever/OrcaSlicer/releases) (free).
+   Beige uses it to slice. For the AD5X, Orca-Flashforge works too.
+2. Install [Python 3.12+](https://www.python.org/downloads/) (tick "Add to PATH").
+3. Download this repo (green **Code** button, **Download ZIP**) and unzip it.
+4. In that folder, run `pip install -r requirements.txt`.
+5. Double-click **Start Beige Slicer.vbs**.
+
+An installer (and `winget install beigeslicer`) is on the way.
+
+## Your settings stay on your PC
+
+Printer IPs, check codes and learned print times are saved in
+`%LOCALAPPDATA%\BeigeSlicer`, never in this folder, and nothing is sent
+anywhere except to your own printers. The app only listens on your own PC
+(127.0.0.1).
+
+## How it works
+
+See [HOW IT WORKS](HOW%20IT%20WORKS.md).
+
+## Licence
+
+Copyright (C) 2026 ladbeige. Free and open source under the
+[GNU General Public License v3.0](LICENSE).
+
+You can use it, share it, and change it. If you share or sell a changed
+version, you must share its source code under the same licence, so Beige
+Slicer and anything made from it stay free and open.
+
+Bundled libraries and fonts keep their own licences: see
+[THIRD-PARTY.md](THIRD-PARTY.md).

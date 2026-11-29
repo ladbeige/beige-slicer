@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+# settings and learned data live in %LOCALAPPDATA%\BeigeSlicer, but just in case:
+config.json
+config.json.*
+history.json
+my_printers.json
+*.gcode
+*.bak
+app/me/*
+!app/me/README.txt

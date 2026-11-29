@@ -1,0 +1,2525 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beige Slicer</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 34' aria-hidden='true'><rect x='3' y='24' width='28' height='6' fill='%2317130e'/><rect x='6' y='16' width='22' height='6' fill='%2317130e'/><rect x='10' y='8' width='14' height='6' fill='%23e2531b'/></svg>">
+<style>
+@font-face { font-family: "Archivo"; font-style: normal; font-weight: 100 900; font-display: swap;
+  src: url("fonts/archivo-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Archivo"; font-style: normal; font-weight: 100 900; font-display: swap;
+  src: url("fonts/archivo-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "JetBrains Mono"; font-style: normal; font-weight: 100 800; font-display: swap;
+  src: url("fonts/jetbrains-mono-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "JetBrains Mono"; font-style: normal; font-weight: 100 800; font-display: swap;
+  src: url("fonts/jetbrains-mono-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+
+/* Beige Slicer: one print-shop poster sheet. Beige stock, ink rules, one press orange.
+   Zero radius, no drop shadows. Selected = solid ink block. */
+:root {
+  --stock: #e9ddc4; --stock-2: #ddcfb1; --ink: #17130e; --muted: #5c5141; --hair: rgba(23,19,14,.22);
+  --orange: #e2531b; --on-orange: #17130e; --ok: #2d6a28; --ok-bg: #d3d6ad; --warn: #a3330f; --warn-bg: #f0c7a4;
+  --view: #dccfb3; --grid: #b8a885; --model: #2a6a66; --overhang: #d02f22;
+  --lcd: #15110c; --lcd-text: #ffb066; --lcd-dim: #b8a88c;
+  --font: "Archivo", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --stock: #1c1813; --stock-2: #262019; --ink: #eee2c8; --muted: #b3a385; --hair: rgba(238,226,200,.2);
+    --orange: #f2672c; --on-orange: #15110c; --ok: #9dcc78; --ok-bg: #26301c; --warn: #ff9a66; --warn-bg: #3d2215;
+    --view: #15120e; --grid: #3a3127; --model: #74b3ad; --overhang: #ff5a48;
+    --lcd: #0d0a07; color-scheme: dark;
+  }
+  :root:not([data-theme="light"]) .tick input:checked { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3 3 7-7' fill='none' stroke='%231c1813' stroke-width='2.4'/%3E%3C/svg%3E"); }
+}
+:root[data-theme="dark"] {
+  --stock: #1c1813; --stock-2: #262019; --ink: #eee2c8; --muted: #b3a385; --hair: rgba(238,226,200,.2);
+  --orange: #f2672c; --on-orange: #15110c; --ok: #9dcc78; --ok-bg: #26301c; --warn: #ff9a66; --warn-bg: #3d2215;
+  --view: #15120e; --grid: #3a3127; --model: #74b3ad; --overhang: #ff5a48;
+  --lcd: #0d0a07; color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--stock); color: var(--ink); font: 450 15px/1.45 var(--font); -webkit-font-smoothing: antialiased; }
+button { font: inherit; cursor: pointer; color: inherit; }
+::selection { background: var(--orange); color: var(--on-orange); }
+:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
+* { scrollbar-width: thin; scrollbar-color: var(--ink) transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: var(--ink); border: 3px solid var(--stock); }
+::-webkit-scrollbar-track { background: transparent; }
+svg.ico { width: 1em; height: 1em; vertical-align: -0.14em; flex: none; }
+.app { display: grid; grid-template-columns: 1fr 420px; height: 100%; }
+
+/* ---------- the bed ---------- */
+.view { position: relative; background: var(--view); min-height: 320px; overflow: hidden; }
+.view canvas { display: block; }
+.topbar { position: absolute; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; z-index: 2; padding: 18px 18px 0 22px; }
+.brand { display: flex; align-items: center; gap: 12px; pointer-events: auto; }
+.brand svg { width: 34px; height: 34px; }
+.brand .word { font: 900 34px/0.86 var(--font); letter-spacing: -0.045em; text-transform: uppercase; }
+.brand .word small { display: block; font: 600 12px/1 var(--mono); letter-spacing: .01em; text-transform: none; margin-top: 6px; color: var(--muted); }
+.pills { display: flex; }
+.pill { pointer-events: auto; background: var(--stock); border: 2px solid var(--ink); border-radius: 0; padding: 8px 12px; font: 500 12.5px/1 var(--mono); color: var(--ink); }
+.pills .pill + .pill { border-left: 0; }
+.pill b { font-weight: 700; }
+button.pill:hover { background: var(--ink); color: var(--stock); }
+.dot { display: inline-block; width: 9px; height: 9px; background: var(--muted); margin-right: 8px; vertical-align: 0; }
+.dot.on { background: var(--ok); }
+.dot.busy { background: var(--orange); }
+.dot.off { background: var(--warn); }
+.legend { position: absolute; left: 22px; bottom: 18px; font: 500 12px var(--mono); color: var(--ink); background: var(--stock); border: 2px solid var(--ink); padding: 7px 10px; z-index: 2; }
+.legend span { display: inline-block; width: 10px; height: 10px; background: var(--overhang); margin-right: 8px; vertical-align: -1px; }
+
+/* ---------- the sheet ---------- */
+.panel { background: var(--stock); border-left: 3px solid var(--ink); overflow-y: auto; display: flex; flex-direction: column; }
+.panel > section { padding: 18px 22px 20px; border-bottom: 3px solid var(--ink); }
+.panel > section:last-child { border-bottom: 0; padding: 0; margin-top: auto; position: sticky; bottom: 0; z-index: 1; background: var(--stock); border-top: 3px solid var(--ink); }
+.panel > section:nth-last-child(2) { border-bottom: 0; }
+h2 { font: 900 24px/1 var(--font); letter-spacing: -0.035em; margin: 0 0 14px; }
+h3 { font: 900 26px/1.05 var(--font); letter-spacing: -0.035em; }
+
+.btn { border: 2px solid var(--ink); background: transparent; color: var(--ink); border-radius: 0; padding: 8px 14px; font-weight: 650;
+  text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px; transition: background-color .12s, color .12s; }
+.btn:hover { background: var(--ink); color: var(--stock); }
+.btn.primary { background: var(--orange); color: var(--on-orange); border-color: var(--ink); font-weight: 800; }
+.btn.primary:hover { background: var(--ink); color: var(--stock); }
+.btn:disabled, .print:disabled { opacity: .4; cursor: not-allowed; }
+.btn:disabled:hover { background: transparent; color: var(--ink); }
+.row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+
+.drop { border: 2px dashed var(--ink); padding: 22px 18px; text-align: center; }
+.drop.over { background: var(--orange); color: var(--on-orange); }
+.drop p { margin: 0 0 14px; color: var(--muted); max-width: 40ch; margin-inline: auto; }
+.file { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.file b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 800 20px/1.1 var(--font); letter-spacing: -0.02em; display: block; }
+.dims { color: var(--muted); font-size: 13px; }
+#fdims { font: 500 12.5px var(--mono); margin-top: 4px; color: var(--muted); }
+
+/* choice grids: cells share ink lines, like a printed table */
+.goals, .seg, .slots, .cslots { display: grid; gap: 2px; background: var(--ink); border: 2px solid var(--ink); }
+.goals { grid-template-columns: 1fr 1fr; }
+.seg { grid-template-columns: repeat(3, 1fr); }
+.slots, .cslots { grid-template-columns: repeat(4, 1fr); }
+.goal, .slot { border: 0; border-radius: 0; background: var(--stock); color: var(--ink); text-align: left; padding: 10px 12px; font-weight: 750; transition: background-color .12s, color .12s; }
+.goal { display: flex; flex-direction: column; justify-content: flex-start; }
+.goal small { display: block; color: var(--muted); font-size: 12.5px; font-weight: 450; margin-top: 2px; line-height: 1.3; }
+.goal:hover, .slot:hover { background: var(--stock-2); }
+.goal[aria-pressed="true"], .slot[aria-pressed="true"] { background: var(--ink); color: var(--stock); }
+.goal[aria-pressed="true"] small { color: color-mix(in srgb, var(--stock) 72%, transparent); }
+.goal.hot { grid-column: 1 / -1; }
+.goal.hot[aria-pressed="true"] { background: var(--orange); color: var(--on-orange); }
+.goal.hot[aria-pressed="true"] small { color: var(--on-orange); }
+.seg .goal { padding: 9px 10px; }
+
+.slot { text-align: center; padding: 12px 4px 10px; font: 600 12px/1.25 var(--mono); }
+.slot i { position: relative; display: block; width: 30px; height: 30px; border-radius: 50%; margin: 0 auto 8px; box-shadow: 0 0 0 2px var(--ink); }
+.slot i::after { content: ""; position: absolute; inset: 34%; border-radius: 50%; background: var(--stock); box-shadow: 0 0 0 2px var(--ink); }
+.slot[aria-pressed="true"] i, .slot[aria-pressed="true"] i::after { box-shadow: 0 0 0 2px var(--stock); }
+.slot[disabled] { opacity: 0.4; cursor: not-allowed; }
+.cmaps { display: grid; gap: 14px; }
+.cmap { display: grid; gap: 6px; }
+.cname { display: flex; align-items: center; gap: 8px; font-size: 14px; min-width: 0; }
+.cname b { font-weight: 800; }
+.cname i { width: 16px; height: 16px; box-shadow: 0 0 0 2px var(--ink); flex: none; }
+.cname small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cslots .slot { padding: 7px 2px; font-size: 12px; }
+.cslots .slot i { width: 20px; height: 20px; margin-bottom: 5px; }
+
+/* checks */
+.checks { display: flex; flex-direction: column; }
+.check { padding: 10px 0; display: flex; gap: 12px; align-items: center; justify-content: space-between; border-top: 1px solid var(--hair); }
+.check:first-child { border-top: 0; }
+.check.issue, .check.done, .check.info { padding: 10px 12px; border: 0; margin-bottom: 2px; }
+.check.issue { background: var(--warn-bg); }
+.check.done { background: var(--ok-bg); }
+.check.info { background: var(--stock-2); }
+.check .t { font-weight: 800; display: flex; align-items: center; gap: 6px; }
+.check .d { color: var(--muted); font-size: 13px; }
+.check.issue .t { color: var(--warn); }
+.check.done .t { color: var(--ok); }
+.check .btn { white-space: nowrap; padding: 6px 10px; font-size: 13.5px; }
+.allclear { color: var(--ok); font: 800 15px var(--font); display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+
+.opt { display: grid; gap: 7px; margin-bottom: 16px; }
+.optlabel { font-weight: 800; }
+.tick + .opt { margin-top: 18px; }
+.tick { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; margin-top: 10px; cursor: pointer; }
+.tick input { appearance: none; flex: none; width: 18px; height: 18px; margin: 1px 0 0; border: 2px solid var(--ink); background: var(--stock); cursor: pointer; }
+.tick input:checked { background: var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3 3 7-7' fill='none' stroke='%23e9ddc4' stroke-width='2.4'/%3E%3C/svg%3E") center / 14px no-repeat; }
+
+/* readout + the slab */
+.summary { display: grid; grid-template-columns: auto 1fr; gap: 0 14px; margin: 0 0 14px; }
+.summary dt { color: var(--muted); padding: 7px 0; border-top: 1px solid var(--hair); }
+.summary dd { margin: 0; text-align: right; font: 600 13.5px/1.45 var(--mono); font-variant-numeric: tabular-nums; padding: 7px 0; border-top: 1px solid var(--hair); }
+.summary dt:first-of-type, .summary dd:first-of-type { border-top: 0; }
+.panel .summary { background: var(--lcd); color: var(--lcd-text); margin: 0; padding: 14px 22px 10px; }
+.panel .summary dt { color: var(--lcd-dim); font: 500 12px/1.5 var(--mono); text-transform: uppercase; letter-spacing: .08em; border-color: rgba(255,255,255,.1); padding: 4px 0; }
+.panel .summary dd { color: var(--lcd-text); border-color: rgba(255,255,255,.1); padding: 4px 0; }
+.panel .summary dt:first-of-type { grid-column: 1 / -1; padding: 0; }
+.panel .summary dd:first-of-type { grid-column: 1 / -1; text-align: left; font: 700 56px/1 var(--mono); letter-spacing: -0.05em; padding: 2px 0 8px; overflow: hidden; }
+.panel .summary dd.roll { animation: roll .42s cubic-bezier(.16,1,.3,1); }
+@keyframes roll { from { transform: translateY(38%); opacity: 0; filter: blur(3px); } }
+.print { width: 100%; border: 0; border-top: 3px solid var(--ink); padding: 16px 22px; font: 900 24px/1 var(--font); letter-spacing: -0.03em; text-align: left; justify-content: flex-start; }
+.btn.primary.print:hover { background: var(--ink); color: var(--stock); }
+#printnote { padding: 0 22px 12px; margin-top: 8px; }
+.note { color: var(--muted); font-size: 12.5px; margin: 8px 0 0; }
+.progress { height: 10px; background: transparent; border: 2px solid var(--ink); margin: 8px 0; }
+.progress i { display: block; height: 100%; background: var(--orange); }
+
+/* dialogs */
+.form { display: grid; gap: 12px; }
+.form label { display: grid; gap: 5px; font-size: 13px; font-weight: 700; }
+.form input, .form select, .wset input, .wset select { font: 500 14px var(--mono); padding: 9px 10px; border: 2px solid var(--ink); border-radius: 0; background: var(--stock); color: var(--ink); }
+.form input::placeholder, .wset input::placeholder { color: var(--muted); }
+.found { display: grid; gap: 6px; }
+.found .btn { justify-content: flex-start; }
+dialog { border: 3px solid var(--ink); border-radius: 0; background: var(--stock); color: var(--ink); max-width: 460px; width: calc(100% - 32px); padding: 22px 24px; }
+dialog::backdrop { background: rgba(23,19,14,.55); }
+dialog details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+.msg { margin: 0 0 12px; padding: 10px 12px; background: var(--warn-bg); color: var(--warn); font-size: 13.5px; font-weight: 600; }
+pre.code { max-height: 220px; overflow: auto; font: 12px var(--mono); background: var(--stock-2); border: 2px solid var(--ink); padding: 10px; }
+.dragmask { position: fixed; inset: 0; background: var(--orange); color: var(--on-orange); display: none; align-items: center; justify-content: center;
+  font: 900 clamp(48px, 9vw, 120px)/1 var(--font); letter-spacing: -0.05em; text-transform: uppercase; z-index: 10; pointer-events: none; }
+.dragmask.on { display: flex; }
+.hidden { display: none !important; }
+
+/* sliders */
+input[type=range] { appearance: none; background: transparent; height: 24px; cursor: pointer; }
+input[type=range]::-webkit-slider-runnable-track { height: 4px; background: var(--ink); }
+input[type=range]::-webkit-slider-thumb { appearance: none; width: 14px; height: 24px; margin-top: -10px; background: var(--orange); border: 2px solid var(--ink); }
+input[type=range]::-moz-range-track { height: 4px; background: var(--ink); }
+input[type=range]::-moz-range-thumb { width: 12px; height: 22px; border-radius: 0; background: var(--orange); border: 2px solid var(--ink); }
+
+/* layer preview + watch */
+.pv, .watch { background: var(--stock); border: 3px solid var(--ink); z-index: 2; }
+.pv { position: absolute; left: 18px; right: 18px; bottom: 18px; padding: 12px 14px; display: grid; gap: 10px; }
+.pv[hidden] { display: none; }
+.pvrow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.pv input[type=range] { flex: 1; min-width: 140px; }
+.pvlabel { font: 600 12.5px var(--mono); min-width: 180px; text-align: right; font-variant-numeric: tabular-nums; }
+.pvkey { display: inline-flex; align-items: center; gap: 6px; font: 500 12px var(--mono); padding: 5px 9px; border: 2px solid var(--ink); background: var(--stock); color: var(--ink); }
+.pvkey i { width: 10px; height: 10px; display: inline-block; }
+.pvkey[aria-pressed=false] { opacity: .4; }
+.pvkey:hover { background: var(--stock-2); }
+.pvnote { font-size: 13.5px; font-weight: 600; }
+.pvnote.bad { color: var(--warn); }
+.pvnote.good { color: var(--ok); }
+.watch { position: absolute; top: 76px; left: 18px; right: 18px; bottom: 18px; display: grid; grid-template-rows: auto 1fr auto; overflow: hidden; }
+.watch[hidden] { display: none; }
+.watch.compact { top: auto; grid-template-rows: auto auto; }
+.watch.compact .wbody { display: none; }
+.whead { display: flex; gap: 0; align-items: stretch; border-bottom: 3px solid var(--ink); flex-wrap: wrap; }
+.whead .pvkey { font: 700 13px var(--font); padding: 11px 14px; border: 0; border-right: 2px solid var(--ink); cursor: pointer; }
+.whead .pvkey[aria-pressed=true] { background: var(--ink); color: var(--stock); }
+.whead .sp { flex: 1; }
+.whead .sp + .pvkey, .whead .sp ~ .pvkey { border-right: 0; border-left: 2px solid var(--ink); }
+.wbody { position: relative; background: #0d0a07; display: grid; place-items: center; min-height: 0; }
+.wbody video, .wbody img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.wset { background: var(--stock); color: var(--ink); padding: 20px 22px; border: 3px solid var(--ink); max-width: 460px; display: grid; gap: 12px; font-size: 14px; }
+.wset label { display: grid; gap: 5px; font-size: 13px; font-weight: 700; }
+.winfo { padding: 10px 14px; font: 500 13px var(--mono); border-top: 3px solid var(--ink); display: flex; gap: 16px; flex-wrap: wrap; align-items: center; }
+.winfo b { font-family: var(--font); font-weight: 800; font-size: 14px; }
+.winfo .progress { flex: 1; min-width: 120px; }
+
+@media (max-width: 820px) {
+  .app { grid-template-columns: 1fr; grid-template-rows: 48vh auto; height: auto; }
+  .panel { border-left: 0; border-top: 3px solid var(--ink); }
+  .panel > section { padding: 16px 16px 18px; }
+  .brand .word { font-size: 26px; }
+  .panel .summary dd:first-of-type { font-size: 52px; }
+  .topbar { padding: 14px 14px 0 16px; }
+}
+
+#summary:empty { display: none; }
+dialog a { color: var(--ink); text-underline-offset: 3px; }
+dialog a:hover { color: var(--orange); }
+
+/* bed scan map */
+#bdlg { max-width: 520px; }
+.bedmap { display: grid; gap: 2px; background: var(--ink); border: 2px solid var(--ink); margin: 10px 0 6px; }
+.bedmap div { aspect-ratio: 1.6; display: grid; place-items: center; font: 600 12px var(--mono); color: var(--ink); background: var(--stock); transition: background .3s; }
+.bedmap div.todo { color: var(--muted); }
+.bedmap div.now { outline: 3px solid var(--orange); outline-offset: -3px; }
+.bedside { display: flex; justify-content: space-between; font: 500 11px var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+.bedkey { display: flex; align-items: center; gap: 8px; font: 500 12px var(--mono); color: var(--muted); margin-top: 8px; }
+.bedkey i { flex: 1; height: 10px; border: 2px solid var(--ink); }
+.bedverdict { font-size: 15px; margin: 12px 0 4px; }
+.bedverdict b { font: 700 28px/1 var(--mono); display: block; margin-bottom: 4px; }
+
+/* v1.1: empty view, start-up screen, recent files, spool names, about, race mode */
+.empty { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; text-align: center; padding: 120px 24px 80px; z-index: 1; pointer-events: none; }
+.empty b { font: 900 clamp(40px, 6vw, 84px)/.9 var(--font); letter-spacing: -0.05em; text-transform: uppercase; max-width: 9ch; }
+.empty span { font: 500 13px/1.5 var(--mono); color: var(--muted); }
+.empty img { max-width: min(420px, 70%); max-height: 38vh; border: 3px solid var(--ink); display: block; }
+.empty.gone { display: none; }
+.boot { position: fixed; inset: 0; z-index: 50; background: var(--stock); color: var(--ink); display: grid; place-content: center; gap: 12px; text-align: center; padding: 24px; }
+.boot b { font: 900 44px/.9 var(--font); letter-spacing: -0.05em; text-transform: uppercase; }
+.boot span { font: 500 13px/1.5 var(--mono); color: var(--muted); max-width: 46ch; }
+.boot.err b { color: var(--orange); }
+.boot i { display: block; height: 6px; width: 180px; margin: 6px auto 0; background: var(--orange); transform-origin: left; animation: crawl 1.4s cubic-bezier(.65,0,.35,1) infinite; }
+.boot.err i { display: none; }
+@keyframes crawl { from { transform: scaleX(0); } 70%, to { transform: scaleX(1); } }
+.recent { margin-top: 12px; }
+.recent .optlabel { margin-bottom: 6px; }
+.recent .row { gap: 6px; }
+.recent .btn { font-family: var(--mono); font-size: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spoolrow { display: flex; justify-content: flex-end; margin-top: 8px; }
+.linkbtn { background: none; border: 0; padding: 2px 0; font: 600 12px var(--mono); color: var(--ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.linkbtn:hover { color: var(--orange); }
+.slot input { width: 100%; font: 600 12px var(--mono); border: 2px solid var(--ink); background: var(--stock); color: var(--ink); padding: 4px 6px; margin-top: 6px; border-radius: 0; }
+.slot.naming { cursor: default; }
+.brand .word small a { color: inherit; text-underline-offset: 3px; pointer-events: auto; }
+.brand .word small a:hover { color: var(--orange); }
+#adlg ul { margin: 6px 0 14px; padding-left: 18px; }
+#adlg li { margin: 4px 0; }
+#adlg .ver { font: 600 12px var(--mono); color: var(--muted); }
+.panel .summary.race { background-image: repeating-conic-gradient(var(--lcd-text) 0 25%, transparent 0 50%); background-size: 12px 12px; background-repeat: repeat-x; background-position: 0 0; animation: flag 1.2s linear infinite; padding-top: 22px; }
+@keyframes flag { to { background-position: 24px 0; } }
+
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+:root[data-theme="dark"] .tick input:checked { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3 3 7-7' fill='none' stroke='%231c1813' stroke-width='2.4'/%3E%3C/svg%3E"); }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "./lib/three.module.js",
+  "three/addons/": "./lib/addons/"
+} }
+</script>
+</head>
+<body>
+<div class="boot" id="boot"><b>Beige Slicer</b><span id="bootmsg">Warming up the nozzle…</span><i></i></div>
+<script>
+// If the app hasn't started after 15 s, say so instead of showing a blank page.
+setTimeout(() => { const b = document.getElementById('boot'); if (!b) return;
+  b.classList.add('err'); b.querySelector('b').textContent = 'Well, that\'s not right';
+  document.getElementById('bootmsg').textContent = 'Part of the app didn\'t load. Close this window and open Beige Slicer again. If it keeps happening, tell @ladbeige on YouTube.'; }, 15000);
+</script>
+<div class="app">
+  <div class="view" id="view">
+    <div class="topbar">
+      <div class="brand"><svg viewBox="0 0 34 34" aria-hidden="true"><rect x="3" y="24" width="28" height="6" fill="currentColor"/><rect x="6" y="16" width="22" height="6" fill="currentColor"/><rect x="10" y="8" width="14" height="6" fill="#e2531b"/></svg><div class="word">Beige<br>Slicer<small>for the Flashforge AD5X · made by <a href="https://www.youtube.com/@ladbeige" id="madeby" title="@ladbeige on YouTube">@ladbeige</a></small></div></div>
+      <span class="pills"><button class="pill" id="aboutbtn" title="About, what's new and settings">v1.1</button><button class="pill" id="watchbtn" title="Watch the printer">Watch</button>
+      <button class="pill" id="conn" title="Printer connection"><span class="dot" id="conndot"></span><b id="connname">AD5X</b> · <span id="connstate">checking…</span></button></span>
+    </div>
+    <div class="empty" id="empty"><img src="me/printer.jpg" alt="" onerror="this.remove()"><b>Drop a model anywhere</b><span>STL or 3MF. Or grab one of mine on the right.</span></div>
+    <div class="legend hidden" id="legend"><span></span>Red = hangs in the air</div>
+    <div class="watch" id="watch" hidden>
+      <div class="whead" id="whead"></div>
+      <div class="wbody" id="wbody"></div>
+      <div class="winfo" id="winfo"></div>
+    </div>
+    <div class="pv" id="pv" hidden>
+      <div class="pvrow">
+        <button class="btn" id="pvback">Back to model</button>
+        <button class="btn" id="pvplay" title="Play the layers">Play</button>
+        <input type="range" id="pvlayer" min="1" max="1" value="1" aria-label="Layer">
+        <span class="pvlabel" id="pvlabel"></span>
+      </div>
+      <div class="pvrow">
+        <button class="pvkey" id="pvmode" title="Switch colours"></button>
+        <span id="pvkeys" class="pvrow" style="gap:6px"></span>
+      </div>
+      <div class="pvnote" id="pvnote"></div>
+    </div>
+  </div>
+
+  <aside class="panel">
+    <section>
+      <h2>Model</h2>
+      <p class="msg" id="msg" hidden></p>
+      <div class="drop" id="drop">
+        <p>Chuck a model in here. STL or 3MF (multicolour works), or a few STLs, one per colour.</p>
+        <div class="row">
+          <button class="btn primary" id="pick">Choose file</button>
+          <button class="btn" data-sample="coin">My coin</button>
+          <button class="btn" data-sample="b">The B</button>
+          <button class="btn" data-sample="hook">A hook</button>
+          <button class="btn" data-sample="pin">Tall pin</button>
+        </div>
+        <input type="file" id="file" accept=".stl,.3mf" multiple class="hidden">
+        <div class="recent" id="recent" hidden></div>
+      </div>
+      <div class="file hidden" id="fileinfo">
+        <div><b id="fname"></b><div class="dims" id="fdims"></div></div>
+        <button class="btn" id="change">Change</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>What is it for?</h2>
+      <div class="goals" id="goals"></div>
+    </section>
+
+    <section>
+      <h2>Filament</h2>
+      <div class="slots" id="slots"></div>
+      <div class="spoolrow"><button class="linkbtn" id="namespools">Name your spools</button></div>
+    </section>
+
+    <section>
+      <h2>Checks</h2>
+      <div class="checks" id="checks"><div class="dims">Load a model and I'll check it over.</div></div>
+    </section>
+
+    <section>
+      <h2>Before and after</h2>
+      <div class="opt"><div class="optlabel">Bed adhesion assist</div><div class="seg" id="optgrip"></div><p class="note" id="optgripnote"></p></div>
+      <div class="opt"><div class="optlabel">Bed check</div><div class="seg" id="optbed"></div><p class="note"><span id="optbednote"></span> <button class="linkbtn" id="bedscanbtn">See your bed: scan it and show a map</button></p></div>
+      <div class="opt"><div class="optlabel">Let the bed warm through first (heat soak)</div><div class="seg" id="optsoak"></div></div>
+      <label class="tick"><input type="checkbox" id="optskirt"> Draw a few loops around it first (skirt), so the filament's flowing before the real thing starts</label>
+      <label class="tick"><input type="checkbox" id="optpark"> Move the head out of the way when it's done, so you can grab the print</label>
+      <label class="tick"><input type="checkbox" id="optflow"> Run the printer's own flow calibration first</label>
+      <div class="opt"><div class="optlabel">Play a tune when it's done</div><div class="seg" id="opttune"></div>
+        <p class="note"><span id="opttunenote"></span></p></div>
+    </section>
+
+    <section>
+      <dl class="summary" id="summary"></dl>
+      <button class="btn primary print" id="print" disabled>Load a model first</button>
+      <button class="btn" id="batchbtn" hidden style="width:100%;margin-top:8px">Batch: print lots across your printers</button>
+      <p class="note" id="printnote">Rough guess for now. Slicing gives the real time.</p>
+    </section>
+  </aside>
+</div>
+<div class="dragmask" id="dragmask">Let go</div>
+
+<dialog id="dlg">
+  <h3 style="margin-top:0" id="dlgtitle">Slicing…</h3>
+  <p class="msg" id="dlgmsg" hidden></p>
+  <dl class="summary" id="dlgsum"></dl>
+  <p class="note" id="dlgnote"></p>
+  <details><summary>Settings sent to the slicer</summary><pre class="code" id="dlgcode"></pre></details>
+  <div class="row" style="justify-content:flex-end;margin-top:14px" id="dlgbtns"></div>
+</dialog>
+
+<dialog id="batdlg" style="max-width:760px">
+  <h3 style="margin-top:0">Batch print</h3>
+  <p class="msg" id="batmsg" hidden></p>
+  <div class="form" id="batform">
+    <label>How many <input id="batcount" type="number" min="1" max="500" value="10"></label>
+    <div><div class="optlabel">Printers</div><div id="batprinters"></div></div>
+    <p class="note" id="batnote" style="margin:0"></p>
+  </div>
+  <div id="batplan"></div>
+  <div class="row" style="justify-content:flex-end;margin-top:14px;gap:8px">
+    <button class="btn" id="batclose">Close</button>
+    <button class="btn primary" id="batgo">Plan it</button>
+  </div>
+</dialog>
+
+<dialog id="adlg">
+  <h3 style="margin-top:0">Beige Slicer <span class="ver" id="aver">1.1</span></h3>
+  <p>Made by <a href="https://www.youtube.com/@ladbeige" id="madeby2">@ladbeige on YouTube</a> for my AD5X, and yours.</p>
+  <div class="optlabel">What's new in 1.1</div>
+  <ul>
+    <li>See your bed: the app scans it at 25 spots and draws a map of the high and low bits.</li>
+    <li>Bed adhesion assist: corner ears (anchors on sharp corners only) or a full brim.</li>
+    <li>Optional skirt (off unless you tick it): loops around the model so the filament's flowing first.</li>
+    <li>The printer can play a tune when a print's done.</li>
+    <li>Name your spools, so slot 2 is "the cheap black", not just "PLA".</li>
+    <li>Recent files, right under the drop box.</li>
+    <li>Works without internet: everything it needs is in the folder.</li>
+    <li>Shows your printer's own name, and the model's name in the window title.</li>
+    <li>Settings live in your user folder, so updating is just swapping the app folder.</li>
+  </ul>
+  <div class="row" style="justify-content:flex-end;margin-top:14px">
+    <button class="btn" id="aforget" title="Bed check, soak, tune, spool names, recent files and camera choices">Forget my choices</button>
+    <button class="btn" id="aprinter">Printer settings</button>
+    <button class="btn primary" id="aclose">Close</button>
+  </div>
+</dialog>
+
+<dialog id="bdlg">
+  <h3 style="margin-top:0">Your bed</h3>
+  <div id="bbody"></div>
+  <div class="row" style="justify-content:flex-end;margin-top:14px" id="bbtns"></div>
+</dialog>
+
+<dialog id="pdlg">
+  <h3 style="margin-top:0">Printer</h3>
+  <p class="msg" id="pmsg" hidden></p>
+  <div id="pjob"></div>
+  <div class="form" id="pform">
+    <button class="btn primary" id="pscan" type="button">Find printers on my network</button>
+    <div id="pscanned"></div>
+    <label>Printer <select id="pmodel"></select></label>
+    <label id="pnozzlerow">Nozzle <select id="pnozzle"></select></label>
+    <div class="row" style="gap:8px;margin:0">
+      <button class="btn" id="paddbtn" type="button">Add my printer</button>
+      <button class="btn" id="premove" type="button" hidden>Remove this printer</button>
+    </div>
+    <div class="form" id="padd" hidden style="border:2px solid var(--ink);padding:12px">
+      <p class="note" style="margin:0">Uses a printer and settings from an Orca-based slicer on this PC (OrcaSlicer, Orca-Flashforge, Snapmaker Orca, Bambu Studio). Your own saved presets are marked ★ and come first. Not in the list? Open that slicer, add your printer there, save, then come back.</p>
+      <label>Search <input id="paddq" placeholder="e.g. Kobra, Voron, K1" autocomplete="off"></label>
+      <label>Printer <select id="paddm"></select></label>
+      <label>Print settings <select id="paddp"></select></label>
+      <label>Connection <select id="paddd"></select></label>
+      <label>Name <input id="paddn" autocomplete="off"></label>
+      <button class="btn primary" id="paddgo" type="button">Add it</button>
+    </div>
+    <p class="note" id="pnote" hidden></p>
+    <button class="btn" id="pfind">Find my printer on this Wi-Fi</button>
+    <div class="found" id="pfound"></div>
+    <label>IP address <span class="row" style="gap:6px;margin:0"><input id="pip" placeholder="192.168.1.50" autocomplete="off" style="flex:1"><button class="btn" id="plook" type="button">Look up</button></span></label>
+    <label id="pserialrow">Serial number <input id="pserial" placeholder="Starts with SN" autocomplete="off"></label>
+    <label id="pcoderow">Check code <input id="pcode" placeholder="8 characters" autocomplete="off"></label>
+    <label id="pportrow" hidden>Port <input id="pport" placeholder="7125" autocomplete="off"></label>
+    <p class="note" id="phelp"></p>
+  </div>
+  <div class="row" style="justify-content:flex-end;margin-top:14px">
+    <button class="btn" id="pclose">Close</button>
+    <button class="btn primary" id="psave">Save and connect</button>
+  </div>
+</dialog>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { STLLoader } from 'three/addons/loaders/STLLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { FontLoader } from 'three/addons/loaders/FontLoader.js';
+import { TextGeometry } from 'three/addons/geometries/TextGeometry.js';
+
+// ---------- printer + presets ----------
+const BED = 220, USABLE = 218;
+const GOALS = {
+  fast:     { label: 'Fast', top: 200, skirt: 1, topMm: 0.8, bottomMm: 0.6,     desc: 'Ugly but quick', layer: 0.28, walls: 2, infill: 10, pattern: 'grid',      rate: 20 },
+  everyday: { label: 'Everyday', top: 150, skirt: 2, topMm: 1.0, bottomMm: 0.8, desc: 'Does the job most of the time',      layer: 0.20, walls: 3, infill: 15, pattern: 'gyroid',    rate: 15 },
+  strong:   { label: 'Strong', top: 150, skirt: 2, topMm: 1.2, bottomMm: 1.0,   desc: 'Brackets, clips, stuff that gets abused',    layer: 0.20, walls: 5, infill: 40, pattern: 'gyroid',    rate: 12 },
+  pretty:   { label: 'Pretty', top: 100, skirt: 3, topMm: 1.0, bottomMm: 0.8, outerWall: 80,   desc: 'For the shelf. Slow and smooth',    layer: 0.12, walls: 3, infill: 15, pattern: 'gyroid',    rate: 8  },
+};
+// Goal layer heights are for a 0.4 nozzle; bigger nozzles scale them up
+// (0.6 Everyday = 0.30 mm, 0.8 = 0.40 mm), matching the stock profiles.
+const NOZ = () => { try { return +(net.info && net.info.nozzle) || 0.4; } catch { return 0.4; } };
+for (const g of Object.values(GOALS)) {
+  const base = g.layer;
+  g.layer04 = base;
+  Object.defineProperty(g, 'layer', { get: () => +(Math.round(base * NOZ() / 0.4 / 0.02) * 0.02).toFixed(2) });
+}
+const MATERIALS = {
+  PLA:  { nozzle: 210, bed: 50, density: 1.24 },
+  PETG: { nozzle: 240, bed: 75, density: 1.27 },
+  TPU:  { nozzle: 225, bed: 45, density: 1.21 },
+  ABS:  { nozzle: 260, bed: 100, density: 1.04 },
+  ASA:  { nozzle: 260, bed: 100, density: 1.07 },
+};
+// Support starting points per filament (to be confirmed with test prints).
+const SUPPORT = {
+  PLA:  { topGap: 0.20, sideGap: 0.35, interface: 2 },
+  PETG: { topGap: 0.28, sideGap: 0.50, interface: 3 },
+  TPU:  { topGap: 0.20, sideGap: 0.40, interface: 2 },
+  ABS:  { topGap: 0.20, sideGap: 0.35, interface: 2 },
+  ASA:  { topGap: 0.20, sideGap: 0.35, interface: 2 },
+};
+// Example slots until the printer is connected; then this is replaced with
+// what is really loaded in the IFS (see refreshStatus).
+const SLOTS = [
+  { mat: 'PLA',  label: 'PLA',  name: 'White', color: '#f2f2f2', loaded: true },
+  { mat: 'PLA',  label: 'PLA',  name: 'Black', color: '#222222', loaded: true },
+  { mat: 'PETG', label: 'PETG', name: 'Red',   color: '#d33a3a', loaded: true },
+  { mat: 'TPU',  label: 'TPU',  name: 'Green', color: '#2aa36b', loaded: true },
+];
+// Printer material names ("PLA Silk", "HS PETG"...) to the families the checks use.
+const normMat = raw => { const u = (raw || '').toUpperCase(); return ['TPU', 'PETG', 'ABS', 'ASA'].find(m => u.includes(m)) || 'PLA'; };
+
+const state = {
+  name: null, base: null, openEdges: 0,
+  rot: 0, scale: 1,
+  goal: 'everyday', slot: 0,
+  // Multicolour: colors = [{ name, color (model colour), tool (slicer filament index), slot (SLOTS index) }]
+  // faceTool = colour index per triangle. project = server id of an uploaded 3MF (sliced as it is).
+  colors: null, faceTool: null, project: null, painted: false, notes: [], toolCount: 0,
+  // Start/end options, remembered on this browser.
+  start: (() => { try { return { bed: 'normal', soak: 0, park: true, flow: false, tune: 'off', skirt: false, grip: 'ears', ...JSON.parse(localStorage.getItem('easy-start') || '{}') }; } catch { return { bed: 'normal', soak: 0, park: true, flow: false, tune: 'off', skirt: false, grip: 'ears' }; } })(),
+  supports: false, brim: false, repair: false,
+  applied: [],   // fixes the user applied, each undoable
+};
+
+try { if (!localStorage.getItem('beige-ears-default')) { state.start.skirt = false; state.start.grip = 'ears'; localStorage.setItem('beige-ears-default', '1'); localStorage.setItem('easy-start', JSON.stringify(state.start)); } } catch {}
+
+// ---------- 3D view ----------
+const view = document.getElementById('view');
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(window.devicePixelRatio);
+view.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(40, 1, 1, 5000);
+camera.up.set(0, 0, 1);
+camera.position.set(BED / 2, -250, 150);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(BED / 2, BED / 2, 30);
+controls.update();
+scene.add(new THREE.HemisphereLight(0xffffff, 0x666666, 1.6));
+const sun = new THREE.DirectionalLight(0xffffff, 1.4);
+sun.position.set(-150, -200, 400);
+scene.add(sun);
+
+let bedGroup;
+function drawBed() {
+  if (bedGroup) scene.remove(bedGroup);
+  bedGroup = new THREE.Group();
+  const grid = new THREE.GridHelper(BED, 11, css('--grid'), css('--grid'));
+  grid.rotation.x = Math.PI / 2;
+  grid.position.set(BED / 2, BED / 2, 0);
+  bedGroup.add(grid);
+  const box = new THREE.LineSegments(
+    new THREE.EdgesGeometry(new THREE.BoxGeometry(BED, BED, BED)),
+    new THREE.LineBasicMaterial({ color: css('--grid'), transparent: true, opacity: 0.5 }));
+  box.position.set(BED / 2, BED / 2, BED / 2);
+  bedGroup.add(box);
+  scene.add(bedGroup);
+  scene.background = new THREE.Color(css('--view'));
+}
+drawBed();
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { drawBed(); rebuild(); });
+
+function resize() {
+  const w = view.clientWidth, h = view.clientHeight;
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(view);
+renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+
+
+// Drawn icons (one stroke weight), instead of text glyphs.
+const ICON_PATHS = {
+  check: '<path d="M3 8.5l3 3 7-7"/>',
+  play: '<path d="M4.5 2.5l9 5.5-9 5.5z" fill="currentColor"/>',
+  pause: '<path d="M4 2.5h3v11H4zM9 2.5h3v11H9z" fill="currentColor" stroke="none"/>',
+  back: '<path d="M14 8H2.5M7 3.5L2.5 8 7 12.5"/>',
+};
+function ico(name) {
+  const t = document.createElement('template');
+  t.innerHTML = `<svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">${ICON_PATHS[name]}</svg>`;
+  return t.content.firstChild;
+}
+const setPlay = playing => D('pvplay').replaceChildren(ico(playing ? 'pause' : 'play'), playing ? 'Pause' : 'Play');
+
+// ---------- layer preview (the real sliced toolpaths) ----------
+const FEATURES = {
+  'Outer wall': ['Outside wall', '#ff8c2e'], 'Inner wall': ['Inside walls', '#f5c518'],
+  'Overhang wall': ['Overhang', '#3d7bf5'], 'Sparse infill': ['Infill', '#b5442f'],
+  'Internal solid infill': ['Solid infill', '#9b59d0'], 'Top surface': ['Top', '#e5484d'],
+  'Bottom surface': ['Bottom', '#2fb36d'], 'Bridge': ['Bridge', '#4fb6e8'], 'Internal Bridge': ['Bridge', '#4fb6e8'], 'Gap infill': ['Gap fill', '#e0e0e0'],
+  'Support': ['Support', '#20a884'], 'Support interface': ['Support top', '#117a5c'],
+  'Support transition': ['Support', '#20a884'], 'Skirt': ['Skirt', '#8a94a6'], 'Brim': ['Brim', '#c0782e'],
+  'Prime tower': ['Purge tower', '#6b7280'], 'Custom': ['Start line', '#9ca3af'], 'Travel': ['Travel moves', '#38bdf8'],
+};
+const pv = { on: false, group: null, data: null, mode: 'type', hidden: new Set(['Travel']), layer: 0, playing: false };
+
+function parseGcode(text) {
+  const feats = new Map(), layerZ = [], layerExtr = [];
+  let x = 0, y = 0, z = 0, e = 0, absE = false, feat = 'Custom', tool = 0, layer = 0, seen = false;
+  const bucket = name => {
+    let b = feats.get(name);
+    if (!b) { b = { pos: [], tool: [], ends: new Array(layer).fill(0) }; feats.set(name, b); }
+    return b;
+  };
+  const closeLayer = () => { for (const b of feats.values()) b.ends[layer] = b.pos.length / 3; if (layerZ[layer] == null) layerZ[layer] = z; };
+  const seg = (x1, y1, z1, extr) => {
+    if (extr) { if (layerZ[layer] == null) layerZ[layer] = z1; const b = bucket(feat); b.pos.push(x, y, z, x1, y1, z1); b.tool.push(tool); layerExtr[layer] = (layerExtr[layer] || 0) + 1; }
+    else if (x1 !== x || y1 !== y) { const b = bucket('Travel'); b.pos.push(x, y, z, x1, y1, z1); b.tool.push(tool); }
+  };
+  const num = (line, k) => { const i = line.indexOf(' ' + k); if (i < 0) return null; const v = parseFloat(line.slice(i + 2)); return isNaN(v) ? null : v; };
+  for (const raw of text.split('\n')) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (line[0] === ';') {
+      if (line.startsWith('; FEATURE:') || line.startsWith(';TYPE:')) feat = line.slice(line.indexOf(':') + 1).trim();
+      else if (line.startsWith(';AFTER_LAYER_CHANGE') || line === ';LAYER_CHANGE') { if (seen) { closeLayer(); layer++; } seen = true; }
+      continue;
+    }
+    const code = line.split(/[\s;]/, 1)[0];
+    if (code === 'M82') absE = true;
+    else if (code === 'M83') absE = false;
+    else if (code === 'G92') { const v = num(line, 'E'); if (v != null) e = v; }
+    else if (/^T\d$/.test(code)) tool = +code.slice(1);
+    else if (code === 'G0' || code === 'G1') {
+      const nx = num(line, 'X') ?? x, ny = num(line, 'Y') ?? y, nz = num(line, 'Z') ?? z, ne = num(line, 'E');
+      let extr = false;
+      if (ne != null) { extr = absE ? ne > e + 1e-5 : ne > 1e-5; if (absE) e = ne; }
+      if (nx !== x || ny !== y) seg(nx, ny, nz, extr && code === 'G1');
+      x = nx; y = ny; z = nz;
+    } else if (code === 'G2' || code === 'G3') {
+      const nx = num(line, 'X') ?? x, ny = num(line, 'Y') ?? y, ne = num(line, 'E');
+      const cx = x + (num(line, 'I') || 0), cy = y + (num(line, 'J') || 0), r = Math.hypot(x - cx, y - cy);
+      let a0 = Math.atan2(y - cy, x - cx), a1 = Math.atan2(ny - cy, nx - cx);
+      if (code === 'G3' && a1 <= a0) a1 += 2 * Math.PI;
+      if (code === 'G2' && a1 >= a0) a1 -= 2 * Math.PI;
+      const extr = ne != null && (absE ? ne > e + 1e-5 : ne > 1e-5);
+      if (ne != null && absE) e = ne;
+      const n = Math.min(64, Math.max(2, Math.ceil(Math.abs(a1 - a0) * r)));
+      for (let i = 1; i <= n; i++) {
+        const a = a0 + (a1 - a0) * i / n, px = i === n ? nx : cx + r * Math.cos(a), py = i === n ? ny : cy + r * Math.sin(a);
+        seg(px, py, z, extr); x = px; y = py;
+      }
+    }
+  }
+  closeLayer();
+  const layers = layer + 1;
+  // Layers in the middle of the print with nothing printed: a real gap in the model.
+  let first = 0, last = layers - 1;
+  while (first < layers && !layerExtr[first]) first++;
+  while (last > first && !layerExtr[last]) last--;
+  const empty = [];
+  for (let l = first; l <= last; l++) if (!layerExtr[l]) empty.push(l);
+  return { feats, layers, layerZ, empty, first };
+}
+
+function toolColor(t) {
+  if (isMulti()) { const c = state.colors.find(c => c.tool === t); return c ? (SLOTS[c.slot]?.color || colorFor(c)) : '#999999'; }
+  return SLOTS[state.slot]?.color || '#999999';
+}
+
+function buildPreview() {
+  if (pv.group) { scene.remove(pv.group); pv.group.traverse(o => o.geometry && o.geometry.dispose()); }
+  pv.group = new THREE.Group();
+  const c = new THREE.Color();
+  for (const [name, b] of pv.data.feats) {
+    if (pv.hidden.has(name) || !b.pos.length) continue;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
+    const col = new Float32Array(b.pos.length);
+    const toolCache = new Map();
+    for (let i = 0; i < b.tool.length; i++) {
+      if (pv.mode === 'type') c.set((FEATURES[name] || [name, '#999999'])[1]);
+      else { const t = b.tool[i]; if (!toolCache.has(t)) toolCache.set(t, new THREE.Color(toolColor(t))); c.copy(toolCache.get(t)); }
+      c.toArray(col, i * 6); c.toArray(col, i * 6 + 3);
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    const lines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: name === 'Travel', opacity: name === 'Travel' ? 0.35 : 1 }));
+    lines.userData.ends = b.ends;
+    pv.group.add(lines);
+  }
+  scene.add(pv.group);
+  showLayer(pv.layer);
+}
+
+function showLayer(l) {
+  pv.layer = Math.max(0, Math.min(pv.data.layers - 1, l));
+  for (const o of pv.group.children) o.geometry.setDrawRange(0, o.userData.ends[pv.layer] ?? o.geometry.attributes.position.count);
+  D('pvlayer').value = pv.layer + 1;
+  D('pvlabel').textContent = `Layer ${pv.layer + 1} of ${pv.data.layers} · ${(pv.data.layerZ[pv.layer] || 0).toFixed(2)} mm`;
+}
+
+function renderPvKeys() {
+  D('pvmode').textContent = pv.mode === 'type' ? 'Colours: what each line is' : 'Colours: filament';
+  const names = [...pv.data.feats.keys()].filter(n => pv.data.feats.get(n).pos.length);
+  const seenLabel = new Set();
+  D('pvkeys').replaceChildren(...names.filter(n => { const l = (FEATURES[n] || [n])[0]; if (seenLabel.has(l)) return false; seenLabel.add(l); return true; })
+    .map(n => {
+      const [label, color] = FEATURES[n] || [n, '#999999'];
+      const same = names.filter(m => (FEATURES[m] || [m])[0] === label);
+      return el('button', { class: 'pvkey', 'aria-pressed': String(!pv.hidden.has(n)), title: 'Show or hide',
+        onclick: () => { const hide = !pv.hidden.has(n); same.forEach(m => hide ? pv.hidden.add(m) : pv.hidden.delete(m)); renderPvKeys(); buildPreview(); } },
+        pv.mode === 'type' ? el('i', { style: `background:${color}` }) : '', label);
+    }));
+}
+
+async function openPreview(j = job) {
+  if (!j) return;
+  const note = D('pvnote');
+  D('pv').hidden = false; document.getElementById('legend').classList.add('hidden'); setPlay(pv.playing); D('pvback').replaceChildren(ico('back'), 'Back to model');
+  note.className = 'pvnote'; note.textContent = 'Loading the sliced file…';
+  try {
+    if (pv.job !== j.job) {
+      const r = await fetch(`/api/job/${j.job}/gcode`);
+      if (!r.ok) throw new Error('that sliced file is gone (the app was restarted)');
+      pv.data = parseGcode(await r.text()); pv.job = j.job; pv.layer = pv.data.layers - 1;
+    }
+    pv.on = true;
+    if (mesh) mesh.visible = false;
+    D('pvlayer').max = pv.data.layers;
+    renderPvKeys(); buildPreview();
+    const box = new THREE.Box3().setFromObject(pv.group), mid = box.getCenter(new THREE.Vector3());
+    if (!box.isEmpty()) { camera.position.add(mid.clone().sub(controls.target)); controls.target.copy(mid); }
+    const gaps = pv.data.empty;
+    if (gaps.length) {
+      note.className = 'pvnote bad';
+      note.textContent = `Gap: ${gaps.length === 1 ? 'layer ' + (gaps[0] + 1) + ' prints' : `${gaps.length} layers (from ${gaps[0] + 1}) print`} nothing, so parts above it start in the air. Check the model there, or turn on supports.`;
+      showLayer(gaps[0]);
+    } else {
+      note.className = 'pvnote good';
+      note.textContent = 'No gaps: every layer prints something on top of the last. Drag the slider to look inside.';
+    }
+  } catch (e) { note.className = 'pvnote bad'; note.textContent = 'Couldn\'t load the preview: ' + e.message; }
+}
+
+function closePreview() {
+  pv.on = false; pv.playing = false;
+  D('pv').hidden = true;
+  if (pv.group) { scene.remove(pv.group); pv.group.traverse(o => o.geometry && o.geometry.dispose()); pv.group = null; }
+  if (mesh) mesh.visible = true;
+  render();
+}
+
+document.getElementById('pvback').onclick = closePreview;
+document.getElementById('pvlayer').oninput = e => { pv.playing = false; setPlay(false); showLayer(+e.target.value - 1); };
+document.getElementById('pvmode').onclick = () => { pv.mode = pv.mode === 'type' ? 'tool' : 'type'; renderPvKeys(); buildPreview(); };
+document.getElementById('pvplay').onclick = () => {
+  pv.playing = !pv.playing; setPlay(pv.playing);
+  if (!pv.playing) return;
+  if (pv.layer >= pv.data.layers - 1) showLayer(0);
+  const step = Math.max(1, Math.round(pv.data.layers / 150));
+  const tick = () => {
+    if (!pv.playing || !pv.on) return;
+    if (pv.layer >= pv.data.layers - 1) { pv.playing = false; setPlay(false); return; }
+    showLayer(pv.layer + step); setTimeout(tick, 40);
+  };
+  tick();
+};
+
+// ---------- geometry analysis ----------
+const ROTS = [
+  new THREE.Matrix4(),
+  new THREE.Matrix4().makeRotationX(Math.PI / 2),
+  new THREE.Matrix4().makeRotationX(-Math.PI / 2),
+  new THREE.Matrix4().makeRotationX(Math.PI),
+  new THREE.Matrix4().makeRotationY(Math.PI / 2),
+  new THREE.Matrix4().makeRotationY(-Math.PI / 2),
+];
+const OVERHANG_NZ = -Math.SQRT1_2; // more than 45 degrees past vertical
+
+function place(rot, scale, turn = 0) {
+  const g = state.base.clone();
+  g.applyMatrix4(ROTS[rot]);
+  if (turn) g.rotateZ(turn * Math.PI / 180);
+  g.scale(scale, scale, scale);
+  g.computeBoundingBox();
+  const b = g.boundingBox;
+  g.translate(BED / 2 - (b.min.x + b.max.x) / 2, BED / 2 - (b.min.y + b.max.y) / 2, -b.min.z);
+  g.computeBoundingBox();
+  return g;
+}
+
+function analyze(g) {
+  const p = g.attributes.position.array;
+  const minZ = g.boundingBox.min.z;
+  const faces = p.length / 9;
+  const flags = new Uint8Array(faces);
+  let area = 0, overhang = 0, flatOverhang = 0, contact = 0, volume = 0;
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), n = new THREE.Vector3();
+  for (let f = 0; f < faces; f++) {
+    a.fromArray(p, f * 9); b.fromArray(p, f * 9 + 3); c.fromArray(p, f * 9 + 6);
+    n.crossVectors(e1.subVectors(b, a), e2.subVectors(c, a));
+    const len = n.length();
+    volume += a.dot(new THREE.Vector3().crossVectors(b, c)) / 6;
+    if (len === 0) continue;
+    const fa = len / 2, nz = n.z / len;
+    area += fa;
+    const onBed = a.z < minZ + 0.05 && b.z < minZ + 0.05 && c.z < minZ + 0.05;
+    if (onBed && nz < -0.99) contact += fa;
+    else if (nz < OVERHANG_NZ) { overhang += fa; flags[f] = 1; if (nz < -0.99) flatOverhang += fa; }
+  }
+  // An underside buried inside another part (e.g. raised text on a coin) is not
+  // hanging in the air. Cast a ray up from just below the face: an odd number
+  // of hits means that point is inside the model.
+  const flagged = flags.reduce((n, v) => n + v, 0);
+  if (flagged && flagged <= 5000) {
+    const probe = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+    const ray = new THREE.Raycaster(); ray.firstHitOnly = false;
+    const up = new THREE.Vector3(0, 0, 1), q = new THREE.Vector3();
+    for (let f = 0; f < faces; f++) {
+      if (!flags[f]) continue;
+      a.fromArray(p, f * 9); b.fromArray(p, f * 9 + 3); c.fromArray(p, f * 9 + 6);
+      q.copy(a).add(b).add(c).divideScalar(3); q.z -= 0.02;
+      ray.set(q, up);
+      if (ray.intersectObject(probe, false).length % 2 === 1) {
+        n.crossVectors(e1.subVectors(b, a), e2.subVectors(c, a));
+        const fa = n.length() / 2;
+        flags[f] = 0; overhang -= fa;
+        if (n.z / (2 * fa) < -0.99) flatOverhang -= fa;
+      }
+    }
+  }
+  // Small lips: group hanging faces into connected islands. An island only a
+  // couple of mm wide (2 x area / outline length) prints fine without supports.
+  let smallOverhang = 0;
+  if (overhang > 0) {
+    const r = v => Math.round(v * 1000);
+    const vk = i => `${r(p[i])},${r(p[i + 1])},${r(p[i + 2])}`;
+    const faceInfo = f => {
+      a.fromArray(p, f * 9); b.fromArray(p, f * 9 + 3); c.fromArray(p, f * 9 + 6);
+      n.crossVectors(e1.subVectors(b, a), e2.subVectors(c, a));
+      const len = n.length();
+      return { area: len / 2, nz: len ? n.z / len : 0 };
+    };
+    const edges = new Map(), list = [];
+    for (let f = 0; f < faces; f++) if (flags[f]) {
+      list.push(f);
+      const k = [f * 9, f * 9 + 3, f * 9 + 6];
+      for (const [x, y] of [[0, 1], [1, 2], [2, 0]]) {
+        const kx = vk(k[x]), ky = vk(k[y]);
+        if (kx === ky) continue;
+        const key = kx < ky ? kx + '|' + ky : ky + '|' + kx;
+        let e = edges.get(key);
+        if (!e) {
+          const dx = p[k[x]] - p[k[y]], dy = p[k[x] + 1] - p[k[y] + 1], dz = p[k[x] + 2] - p[k[y] + 2];
+          edges.set(key, e = { faces: [], len: Math.hypot(dx, dy, dz) });
+        }
+        e.faces.push(f);
+      }
+    }
+    const parent = new Map(list.map(f => [f, f]));
+    const find = f => { while (parent.get(f) !== f) { parent.set(f, parent.get(parent.get(f))); f = parent.get(f); } return f; };
+    for (const e of edges.values()) for (let i = 1; i < e.faces.length; i++) parent.set(find(e.faces[i]), find(e.faces[0]));
+    const islands = new Map();
+    for (const f of list) {
+      const root = find(f);
+      if (!islands.has(root)) islands.set(root, { area: 0, outline: 0, faces: [] });
+      const o = islands.get(root); o.area += faceInfo(f).area; o.faces.push(f);
+    }
+    for (const e of edges.values()) if (e.faces.length === 1) islands.get(find(e.faces[0])).outline += e.len;
+    for (const o of islands.values()) {
+      const width = o.outline ? 2 * o.area / o.outline : Infinity;
+      if (width <= 2.5) {
+        for (const f of o.faces) { const fi = faceInfo(f); flags[f] = 0; overhang -= fi.area; if (fi.nz < -0.99) flatOverhang -= fi.area; }
+        smallOverhang += o.area;
+      }
+    }
+  }
+  const s = new THREE.Vector3(); g.boundingBox.getSize(s);
+  return { area, overhang, flatOverhang, smallOverhang, contact, volume: Math.abs(volume), size: s, flags };
+}
+
+function countOpenEdges(g) {
+  const p = g.attributes.position.array;
+  if (p.length / 9 > 400000) return 0; // too big to check quickly
+  const r = v => Math.round(v * 1000); // integer microns, avoids "-0.000" vs "0.000"
+  const key = i => `${r(p[i])},${r(p[i + 1])},${r(p[i + 2])}`;
+  const edges = new Map();
+  for (let f = 0; f < p.length; f += 9) {
+    const k = [key(f), key(f + 3), key(f + 6)];
+    if (k[0] === k[1] || k[1] === k[2] || k[0] === k[2]) continue; // zero-area sliver
+    for (const [x, y] of [[0, 1], [1, 2], [2, 0]]) {
+      const e = k[x] < k[y] ? k[x] + '|' + k[y] : k[y] + '|' + k[x];
+      edges.set(e, (edges.get(e) || 0) + 1);
+    }
+  }
+  let open = 0;
+  for (const v of edges.values()) if (v !== 2) open++;
+  return open;
+}
+
+const cache = new Map();
+function placed(rot, scale, turn = state.turn || 0) {
+  const k = rot + '|' + scale + '|' + turn;
+  if (!cache.has(k)) { const g = place(rot, scale, turn); cache.set(k, { g, a: analyze(g) }); }
+  const { g, a } = cache.get(k);
+  return { g: g.clone(), a };
+}
+
+// Turning a long part on the bed (around Z) can make it fit diagonally.
+// Looks at the outline from above (convex hull) and tries every 5 degrees.
+function hull2d(pts) {
+  pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo = [], hi = [];
+  for (const p of pts) { while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+  for (let i = pts.length - 1; i >= 0; i--) { const p = pts[i]; while (hi.length >= 2 && cross(hi[hi.length - 2], hi[hi.length - 1], p) <= 0) hi.pop(); hi.push(p); }
+  return lo.slice(0, -1).concat(hi.slice(0, -1));
+}
+function fitTurn(rot, scale) {
+  const g = place(rot, scale, 0), p = g.attributes.position.array;
+  if (g.boundingBox.max.z - g.boundingBox.min.z > USABLE) return null;   // too tall: turning won't help
+  const seen = new Set(), pts = [];
+  for (let i = 0; i < p.length; i += 3) { const k = Math.round(p[i] * 10) + ',' + Math.round(p[i + 1] * 10); if (!seen.has(k)) { seen.add(k); pts.push([p[i], p[i + 1]]); } }
+  const h = hull2d(pts);
+  let best = null;
+  for (let deg = 0; deg < 180; deg += 5) {
+    const t = deg * Math.PI / 180, c = Math.cos(t), sn = Math.sin(t);
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const [x, y] of h) { const u = x * c - y * sn, v = x * sn + y * c; x0 = Math.min(x0, u); x1 = Math.max(x1, u); y0 = Math.min(y0, v); y1 = Math.max(y1, v); }
+    const w = x1 - x0, d = y1 - y0, room = Math.max(w, d);
+    if (room <= USABLE && (!best || Math.min(deg, 180 - deg) < Math.min(best.deg, 180 - best.deg))) best = { deg, w, d };
+  }
+  return best && best.deg ? best : null;
+}
+
+function bestRotation() {
+  let best = { rot: state.rot, score: Infinity };
+  ROTS.forEach((_, r) => {
+    const { a } = placed(r, state.scale);
+    if (Math.max(a.size.x, a.size.y, a.size.z) > USABLE && !fitTurn(r, state.scale)) return;  // never suggest a side that won't fit
+    const score = a.overhang - a.contact * 0.3;
+    if (score < best.score - 1) best = { rot: r, score, a };
+  });
+  return best;
+}
+
+// ---------- model in the scene ----------
+let mesh, current;
+function rebuild() {
+  if (!state.base) return;
+  if (pv.on) { pv.on = false; pv.follow = false; pv.playing = false; D('pv').hidden = true; if (pv.group) { scene.remove(pv.group); pv.group = null; } }
+  const { g, a } = placed(state.rot, state.scale);
+  current = { g, a };
+  const model = new THREE.Color(css('--model')), red = new THREE.Color(css('--overhang'));
+  const col = new Float32Array(g.attributes.position.count * 3);
+  const toolCols = (state.colors || []).map(c => new THREE.Color(colorFor(c)));
+  for (let f = 0; f < a.flags.length; f++) {
+    const c = a.flags[f] && !state.supports ? red : state.faceTool ? (toolCols[state.faceTool[f]] || model) : model;
+    for (let v = 0; v < 3; v++) c.toArray(col, (f * 3 + v) * 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  if (mesh) { scene.remove(mesh); mesh.traverse(o => o.geometry && o.geometry.dispose()); }
+  mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.05 }));
+  // Undersides face away from the camera, so also draw them see-through on top.
+  if (!state.supports) {
+    const pos = g.attributes.position.array, sel = [];
+    for (let f = 0; f < a.flags.length; f++) if (a.flags[f]) for (let i = 0; i < 9; i++) sel.push(pos[f * 9 + i]);
+    if (sel.length) {
+      const og = new THREE.BufferGeometry();
+      og.setAttribute('position', new THREE.Float32BufferAttribute(sel, 3));
+      const ov = new THREE.Mesh(og, new THREE.MeshBasicMaterial({ color: red, transparent: true, opacity: 0.55, depthTest: false, side: THREE.DoubleSide }));
+      ov.renderOrder = 1;
+      mesh.add(ov);
+    }
+  }
+  scene.add(mesh);
+  controls.target.set(BED / 2, BED / 2, Math.min(a.size.z / 2, 80));
+  document.getElementById('fdims').textContent =
+    `${a.size.x.toFixed(0)} × ${a.size.y.toFixed(0)} × ${a.size.z.toFixed(0)} mm` + (state.scale !== 1 ? ` · scaled ${(state.scale * 100).toFixed(0)}%` : '');
+  document.getElementById('legend').classList.toggle('hidden', !(a.overhang > 0 && !state.supports));
+  render();
+}
+
+// Colour shown for one model colour: the spool it's mapped to, else the model's own colour.
+function colorFor(c) {
+  const s = SLOTS[c.slot];
+  return net.live && s && s.loaded && s.color && s.color !== 'transparent' ? s.color : (c.color || '#888888');
+}
+const PALETTE = ['#e8e8e8', '#e5484d', '#2f6fed', '#f2b632'];
+const hexDist = (a, b) => {
+  const p = h => [1, 3, 5].map(i => parseInt((h || '#000000').slice(i, i + 2), 16) || 0);
+  const x = p(a), y = p(b);
+  return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]);
+};
+// Pick a loaded slot for each colour: the closest spool colour, each slot used once where possible.
+function autoMap(colors) {
+  const free = SLOTS.map((s, i) => i).filter(i => SLOTS[i].loaded);
+  colors.forEach((c, k) => {
+    const pool = free.length ? free : SLOTS.map((s, i) => i);
+    let best = pool[0], bd = Infinity;
+    for (const i of pool) {
+      const d = net.live ? hexDist(c.color, SLOTS[i].color) : (i === k % SLOTS.length ? 0 : 1);
+      if (d < bd) { bd = d; best = i; }
+    }
+    c.slot = best;
+    const at = free.indexOf(best);
+    if (at >= 0 && free.length > 1) free.splice(at, 1);
+  });
+}
+
+function loadGeometry(geom, name, opts = {}) {
+  let g = geom.index ? geom.toNonIndexed() : geom;
+  for (const k of Object.keys(g.attributes)) if (k !== 'position') g.deleteAttribute(k);
+  g.computeBoundingBox();
+  const c = new THREE.Vector3(); g.boundingBox.getCenter(c);
+  g.translate(-c.x, -c.y, -c.z);
+  Object.assign(state, { name, base: g, rot: 0, scale: 1, turn: 0, supports: false, brim: false, repair: false, applied: [],
+    colors: opts.colors || null, faceTool: opts.faceTool || null, project: opts.project || null,
+    painted: !!opts.painted, notes: opts.notes || [], toolCount: opts.toolCount || 0, usedTools: null,
+    sample: opts.sample || null, sampleLayer: null });
+  if (state.colors && state.colors.length > 1) autoMap(state.colors);
+  state.openEdges = countOpenEdges(g);
+  cache.clear();
+  document.getElementById('drop').classList.add('hidden');
+  document.getElementById('fileinfo').classList.remove('hidden');
+  document.getElementById('fname').textContent = name;
+  document.title = `${name} · Beige Slicer`;
+  document.getElementById('empty').classList.add('gone');
+  rebuild();
+}
+
+// ---------- colour-change (prime) tower ----------
+// The slicer puts the tower off the back of the 220 mm bed; the server moves it
+// to a free corner afterwards (slicer.fix_tower). This only warns when no corner is free.
+// Tower: 30 mm wide plus a 5 mm brim; X/Y is its front-left corner. The model
+// sits in the middle of the bed.
+const TOWER = 42;
+function towerSpot() {
+  if (!isMulti() || state.project || !current) return null;
+  const s = current.a.size, m = 4;
+  const mx0 = BED / 2 - s.x / 2 - m, mx1 = BED / 2 + s.x / 2 + m, my0 = BED / 2 - s.y / 2 - m, my1 = BED / 2 + s.y / 2 + m;
+  const spots = [[172, 172], [8, 172], [172, 8], [8, 8]];   // back right, back left, front right, front left
+  for (const [x, y] of spots) {
+    const x0 = x - 6, x1 = x + TOWER - 6, y0 = y - 6, y1 = y + TOWER - 6;
+    if (x1 < mx0 || x0 > mx1 || y1 < my0 || y0 > my1) return { x, y };
+  }
+  return { x: 172, y: 172, crowded: true };
+}
+
+// ---------- checks: each issue has a one-tap fix, each fix can be undone ----------
+function getIssues() {
+  const a = current.a, s = a.size, issues = [];
+  const goal = GOALS[state.goal], mat = SLOTS[state.slot].mat;
+
+  const over = Math.max(s.x / USABLE, s.y / USABLE, s.z / USABLE);
+  const turn = over > 1 && !state.project ? fitTurn(state.rot, state.scale) : null;
+  if (turn) issues.push({
+    id: 'turn', title: 'Too wide, but it fits turned', detail: `Turned ${turn.deg}° it takes ${turn.w.toFixed(0)} × ${turn.d.toFixed(0)} mm of the ${BED} mm bed. No shrinking needed.`, fix: `Turn it ${turn.deg}°`,
+    apply() { const prev = state.turn; state.turn = turn.deg; return () => state.turn = prev; },
+    done: `Turned ${turn.deg}° to fit`,
+  });
+  else if (over > 1) issues.push({
+    id: 'big', title: 'Won\'t fit on the bed', detail: `Bed is ${BED} mm each way`, fix: 'Scale to fit',
+    apply() { const prev = state.scale; state.scale = +(state.scale / over).toFixed(4); return () => state.scale = prev; },
+    done: `Scaled to ${(100 / over).toFixed(0)}% to fit`,
+  });
+
+  if (Math.max(s.x, s.y, s.z) < 6 && state.scale === 1) issues.push({
+    id: 'tiny', title: 'Tiny. Was this made in inches?', detail: `Only ${Math.max(s.x, s.y, s.z).toFixed(1)} mm across`, fix: 'Scale × 25.4',
+    apply() { const prev = state.scale; state.scale = 25.4; return () => state.scale = prev; },
+    done: 'Converted from inches',
+  });
+
+  // A 3MF is sliced as it is, so it keeps the designer's orientation.
+  const best = state.project ? { rot: state.rot } : bestRotation();
+  const flipSaves = best.a ? a.overhang - best.a.overhang : 0;
+  if (best.rot !== state.rot && best.a && !(isMulti() && flipSaves <= 1)) {
+    const saved = a.overhang - best.a.overhang;
+    const detail = saved > 1
+      ? `Turning it cuts the part that needs support by ${Math.round(100 * saved / Math.max(a.overhang, 1))}%`
+      : 'Turning it gives a bigger, steadier base';
+    issues.push({
+      id: 'orient', title: 'Flip it, it prints better', detail, fix: 'Rotate',
+      apply() { const prev = state.rot; state.rot = best.rot; return () => state.rot = prev; },
+      done: 'Flipped to the better side',
+    });
+  }
+
+  if (a.overhang > Math.max(25, a.area * 0.01) && !state.supports) issues.push({
+    id: 'supports', title: 'Bits hanging in mid-air', detail: `${a.overhang.toFixed(0)} mm² would droop (shown red)`, fix: 'Add supports',
+    apply() { state.supports = true; return () => state.supports = false; },
+    done: 'Supports added',
+  });
+
+  const tippy = a.contact < 150 || s.z / Math.sqrt(Math.max(a.contact, 1)) > 4;
+  if (tippy && !state.brim && state.start.grip !== 'brim') issues.push({
+    id: 'brim', title: 'Small footprint, might pop off', detail: `Only ${a.contact.toFixed(0)} mm² touches the bed`, fix: 'Add brim',
+    apply() { state.brim = true; return () => state.brim = false; },
+    done: 'Brim added',
+  });
+
+  if (isMulti()) {
+    state.colors.forEach((c, k) => {
+      if (SLOTS[c.slot]?.loaded) return;
+      const alt = SLOTS.findIndex(s => s.loaded);
+      if (alt >= 0) issues.push({
+        id: 'cempty' + k, title: `${c.name} uses empty slot ${c.slot + 1}`, detail: 'Nothing is loaded there', fix: `Use slot ${alt + 1}`,
+        apply() { const prev = c.slot; c.slot = alt; return () => c.slot = prev; },
+        done: `${c.name} now uses slot ${alt + 1}`,
+      });
+    });
+  }
+  // Silk next to regular PLA on one model: the two finishes show as a shiny/matte
+  // patchwork (the 2026-11-23 coin: Silk coin, Basic letters, both purple).
+  if (isMulti()) {
+    const finish = s => { const u = (s?.label || '').toUpperCase(); return u.includes('SILK') ? 'Silk' : u.includes('MATTE') ? 'Matte' : 'regular'; };
+    const used = state.colors.filter(c => !state.usedTools || state.usedTools.includes(c.tool));
+    const main = finish(SLOTS[used[0]?.slot]);
+    const odd = used.find(c => finish(SLOTS[c.slot]) !== main);
+    if (odd && !odd.finishOk) {
+      const alt = SLOTS.findIndex((s, i) => s.loaded && finish(s) === main && normMat(s.label) === normMat(SLOTS[used[0].slot]?.label) && i !== used[0].slot);
+      issues.push({
+        id: 'finish', title: 'Mixed finishes, the top will look patchy',
+        detail: `${used[0].name} is ${main} but ${odd.name} is ${finish(SLOTS[odd.slot])}. ${alt >= 0 ? 'Use the same kind for both.' : `Load ${main} in another slot for a clean top.`}`,
+        fix: alt >= 0 ? `${odd.name}: slot ${alt + 1}` : 'Print anyway',
+        apply() { const prev = odd.slot; if (alt >= 0) odd.slot = alt; else odd.finishOk = true; return () => { odd.slot = prev; odd.finishOk = false; }; },
+        done: alt >= 0 ? `${odd.name} now uses slot ${alt + 1}` : 'Mixed finishes, printing anyway',
+      });
+    }
+  }
+
+  const slot = SLOTS[state.slot];
+  if (!isMulti() && slot && !slot.loaded) {
+    const alt = SLOTS.findIndex(s => s.loaded && s.mat === slot.mat);
+    const any = alt >= 0 ? alt : SLOTS.findIndex(s => s.loaded);
+    if (any >= 0) issues.push({
+      id: 'empty', title: `Slot ${state.slot + 1} is empty`, detail: 'Nothing is loaded there', fix: `Use slot ${any + 1}`,
+      apply() { const prev = state.slot; state.slot = any; return () => state.slot = prev; },
+      done: `Switched to slot ${any + 1}`,
+    });
+  }
+
+  const mats = isMulti() ? state.colors.map(c => SLOTS[c.slot]?.mat) : [mat];
+  if (mats.some(m => m === 'ABS' || m === 'ASA') && !state.start.soak) issues.push({
+    id: 'soak', title: 'ABS and ASA curl up on a cold bed', detail: 'A few minutes of heat soak helps corners stay down', fix: 'Soak 5 min',
+    apply() { const prev = state.start.soak; setStart({ soak: 300 }); return () => setStart({ soak: prev }); },
+    done: 'Heat soak 5 min',
+  });
+  const anyTPU = isMulti() ? state.colors.some(c => SLOTS[c.slot]?.mat === 'TPU') : mat === 'TPU';
+  if (anyTPU && state.goal === 'fast') issues.push({
+    id: 'tpu', title: 'TPU can\'t print fast', detail: 'Flexible filament jams at speed', fix: 'Use Everyday',
+    apply() { const prev = state.goal; state.goal = 'everyday'; return () => state.goal = prev; },
+    done: 'Switched to Everyday for TPU',
+  });
+
+  if (towerSpot()?.crowded) issues.push({
+    id: 'tower', title: 'No room for the colour-change tower', detail: 'Multicolour needs a 4 cm block in a corner of the bed for cleaning the nozzle. Shrink the model a bit to make room.', fix: 'Scale to 85%',
+    apply() { const prev = state.scale; state.scale = +(state.scale * 0.85).toFixed(4); return () => state.scale = prev; },
+    done: 'Scaled to make room for the tower',
+  });
+  void goal;
+  return issues;
+}
+
+function applyFix(issue) {
+  const undo = issue.apply();
+  state.applied.push({ id: issue.id, label: issue.done, undo });
+  rebuild();
+}
+
+function fixAll() {
+  for (let i = 0; i < 6; i++) {
+    const issues = getIssues();
+    if (!issues.length) break;
+    applyFix(issues[0]);
+  }
+}
+
+// ---------- estimates + settings ----------
+function estimate() {
+  const a = current.a, goal = GOALS[state.goal], mat = MATERIALS[SLOTS[state.slot].mat];
+  const shell = Math.min(a.volume, a.area * goal.walls * 0.42);
+  const infill = (a.volume - shell) * goal.infill / 100;
+  const support = state.supports ? a.overhang * (a.size.z / 2) * 0.12 : 0;
+  const brim = state.brim ? Math.sqrt(Math.max(a.contact, 1)) * 4 * 8 * goal.layer * 0.42 * 10 : 0;
+  const vol = shell + infill + support + brim;
+  const grams = vol / 1000 * mat.density;
+  const layers = a.size.z / goal.layer;
+  const secs = vol / goal.rate + layers * 3 + 180;
+  return { grams, secs };
+}
+
+// Which supports and what gaps: filament sets the base, goal and shape adjust it.
+function supportPlan() {
+  const a = current.a, base = SUPPORT[SLOTS[state.slot].mat];
+  const flat = a.overhang > 0 && a.flatOverhang / a.overhang > 0.7 && a.overhang > 400;
+  const tree = !flat || state.goal === 'pretty' || SLOTS[state.slot].mat === 'TPU';
+  let topGap = base.topGap, iface = base.interface;
+  if (state.goal === 'pretty') { topGap = Math.max(0.15, topGap - 0.05); iface += 1; }
+  if (state.goal === 'fast') { topGap += 0.05; iface = Math.max(1, iface - 1); }
+  return {
+    tree, label: tree ? 'Tree (organic)' : 'Normal',
+    support_type: tree ? 'tree(auto)' : 'normal(auto)',
+    support_style: tree ? 'organic' : 'default',
+    support_top_z_distance: +topGap.toFixed(2),
+    support_bottom_z_distance: +topGap.toFixed(2),
+    support_object_xy_distance: base.sideGap,
+    support_interface_top_layers: iface,
+    support_on_build_plate_only: true,
+    support_threshold_angle: 45,
+  };
+}
+
+function settings() {
+  const goal = GOALS[state.goal], slot = SLOTS[state.slot], mat = MATERIALS[slot.mat];
+  return {
+    printer: `${net.info?.printer || 'ad5x'} ${NOZ()} nozzle`,
+    model: state.name,
+    goal: goal.label,
+    orientation_index: state.rot,
+    scale: state.scale,
+    layer_height: goal.layer,
+    wall_loops: goal.walls,
+    sparse_infill_density: `${goal.infill}%`,
+    sparse_infill_pattern: goal.pattern,
+    enable_support: state.supports,
+    ...(state.supports ? (({ tree, label, ...orca }) => orca)(supportPlan()) : {}),
+    // Corner ears: small pads only where the outline has a sharp corner
+    // (under 125°), since corners are where prints lift. Tight rounded corners count too
+    // (the outline is smoothed by 2 mm before looking), big round shapes get none.
+    brim_type: state.brim || state.start.grip === 'brim' ? 'outer_only' : state.start.grip === 'ears' ? 'brim_ears' : 'no_brim',
+    brim_width: state.brim || state.start.grip === 'brim' ? 5 : state.start.grip === 'ears' ? 4 : 0,
+    brim_ears_max_angle: 125, brim_ears_detection_length: 2,
+    // Skirt: loops around the model, 2 mm away, on the first layer. Gets the
+    // filament flowing and shows the first layer sticking. A brim replaces it.
+    skirt_loops: state.start.skirt && !isMulti() && !state.brim && state.start.grip !== 'brim' ? goal.skirt : 0,
+    skirt_distance: 2, skirt_height: 1,
+    filament_type: slot.label || slot.mat,
+    filament_slot: state.slot + 1,
+    materials: materialsByTool(),
+    start: { bed: state.start.bed, soak: state.start.soak, park: state.start.park, tune: state.start.tune },
+    ...(state.project ? { project: state.project } : {}),
+    nozzle_temperature: mat.nozzle,
+    hot_plate_temp: mat.bed,
+    // Sticking, on every goal: a slow, gentle first layer, then speed builds up over
+    // the next layers instead of jumping straight to full speed.
+    initial_layer_speed: 40, initial_layer_infill_speed: 60, initial_layer_acceleration: 500,
+    slow_down_layers: 3,
+    // Top surface: gentler than Flashforge's 200 mm/s, so small parts aren't shaken loose at the end.
+    ...(goal.top ? { top_surface_speed: goal.top } : {}),
+    // Solid top and bottom by thickness, so it stays solid at any layer height.
+    top_mm: goal.topMm, bottom_mm: goal.bottomMm,
+    // Pretty: the outer wall is what you look at, so it goes slower.
+    ...(goal.outerWall ? { outer_wall_speed: goal.outerWall } : {}),
+  };
+}
+
+const isMulti = () => !!(state.colors && state.colors.length > 1);
+const slotMaterial = s => (s && s.loaded && s.label && s.label !== '—' ? s.label : s ? s.mat : 'PLA') || 'PLA';
+// One material per slicer filament index (for a 3MF, its own filament order).
+function materialsByTool() {
+  const one = slotMaterial(SLOTS[state.slot]);
+  if (!state.colors || !state.colors.length) return [one];
+  const n = Math.max(1, state.toolCount || 0, ...state.colors.map(c => c.tool + 1));
+  if (!isMulti()) return Array.from({ length: n }, () => one);
+  return Array.from({ length: n }, (_, t) => {
+    const c = state.colors.find(c => c.tool === t);
+    return c ? slotMaterial(SLOTS[c.slot]) : one;
+  });
+}
+
+const fmtTime = s => { const m = Math.round(s / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
+
+// ---------- render panel ----------
+function el(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) k.startsWith('on') ? e.addEventListener(k.slice(2), v) : e.setAttribute(k, v);
+  e.append(...kids);
+  return e;
+}
+
+function render() {
+  const goals = document.getElementById('goals');
+  goals.replaceChildren(...Object.entries(GOALS).map(([id, g]) =>
+    el('button', { class: 'goal', 'aria-pressed': state.goal === id, onclick: () => { state.goal = id; rebuild(); render(); refreshCoin(); } },
+      g.label, el('small', {}, g.desc))));
+
+  const slots = document.getElementById('slots');
+  if (isMulti()) {
+    slots.className = 'cmaps';
+    slots.replaceChildren(...state.colors.map(c => {
+      const sw = el('i'); sw.style.background = c.color || '#888';
+      return el('div', { class: 'cmap' },
+        el('div', { class: 'cname' }, sw, el('b', {}, c.name),
+          state.usedTools && !state.usedTools.includes(c.tool) ? el('small', {}, 'not used by this model') : c.parts ? el('small', {}, c.parts) : ''),
+        el('div', { class: 'cslots' }, ...SLOTS.map((s, i) => {
+          const dot = el('i'); dot.style.background = s.color;
+          return el('button', { class: 'slot', 'aria-pressed': c.slot === i, title: s.loaded ? `Slot ${i + 1}: ${spoolName(i) || s.label}` : `Slot ${i + 1}: empty`,
+            onclick: () => { c.slot = i; rebuild(); } }, dot, `${i + 1} · ${s.loaded ? s.label : '—'}`);
+        })));
+    }));
+  } else {
+  slots.className = 'slots';
+  slots.replaceChildren(...SLOTS.map((s, i) => {
+    const dot = el('i'); dot.style.background = s.color;
+    return el('button', { class: 'slot', 'aria-pressed': state.slot === i, onclick: () => { state.slot = i; render(); } },
+      dot, `${i + 1} · ${s.loaded ? s.label : '—'}`, el('br'), s.loaded ? (spoolName(i) || s.name) : 'Empty');
+  }));
+  if (state.naming) slots.replaceChildren(...SLOTS.map((s, i) => {
+    const dot = el('i'); dot.style.background = s.color;
+    const inp = el('input', { value: spoolName(i), placeholder: s.loaded ? 'e.g. the cheap black' : 'empty', maxlength: 24, 'aria-label': `Name for slot ${i + 1}` });
+    inp.oninput = () => setSpoolName(i, inp.value);
+    if (!s.loaded) inp.disabled = true;
+    return el('div', { class: 'slot naming' }, dot, `${i + 1} · ${s.loaded ? s.label : '—'}`, inp);
+  }));
+  }
+  document.getElementById('slotsnote')?.remove();
+  if (!net.live) slots.after(el('p', { class: 'note', id: 'slotsnote' }, 'Pretend spools. Connect the printer and the real ones show up.'));
+
+  renderStart();
+  const checks = document.getElementById('checks');
+  const sum = document.getElementById('summary');
+  const printBtn = document.getElementById('print');
+  D('batchbtn').hidden = !state.base || !net.server || isMulti() || !!state.project;
+  if (!state.base) { printBtn.disabled = true; printBtn.textContent = 'Load a model first'; sum.replaceChildren(); return; }
+
+  const issues = getIssues();
+  const rows = [];
+  if (issues.length > 1) rows.push(el('button', { class: 'btn primary', onclick: fixAll }, issues.length === 2 ? 'Fix both' : `Fix all ${issues.length}`));
+  for (const i of issues) rows.push(el('div', { class: 'check issue' },
+    el('div', {}, el('div', { class: 't' }, i.title), el('div', { class: 'd' }, i.detail)),
+    el('button', { class: 'btn', onclick: () => applyFix(i) }, i.fix)));
+  state.applied.forEach((f, idx) => rows.push(el('div', { class: 'check done' },
+    el('div', {}, el('div', { class: 't' }, ico('check'), f.label),
+      f.id === 'supports' ? el('div', { class: 'd' }, (p => `${p.label} · top gap ${p.support_top_z_distance} mm · side ${p.support_object_xy_distance} mm · ${p.support_interface_top_layers} interface layers`)(supportPlan())) : ''),
+    el('button', { class: 'btn', onclick: () => { f.undo(); state.applied.splice(idx, 1); rebuild(); } }, 'Undo'))));
+  if (current.a.smallOverhang > 0 && !issues.some(i => i.id === 'supports') && !state.supports)
+    rows.push(el('div', { class: 'check done' }, el('div', {},
+      el('div', { class: 't' }, ico('check'), 'Small ledges are fine'),
+      el('div', { class: 'd' }, `${current.a.smallOverhang.toFixed(0)} mm² overhangs by only a mm or two, no supports needed`))));
+  // Holes get fixed automatically when it slices (Windows repair, like Orca's "Fix model").
+  if (state.openEdges > 0 && !state.project) rows.push(el('div', { class: 'check done' }, el('div', {},
+    el('div', { class: 't' }, ico('check'), 'Model has holes, fixing it'),
+    el('div', { class: 'd' }, `${state.openEdges} open edges. They get patched automatically when it slices.`))));
+  for (const n of state.notes || []) rows.push(el('div', { class: 'check info' }, el('div', { class: 'd' }, n)));
+  if (!issues.length) rows.unshift(el('div', { class: 'allclear' }, ico('check'), 'Good to go'));
+  checks.replaceChildren(...rows);
+
+  const est = estimate(), goal = GOALS[state.goal];
+  const prep = prepTime(), factor = timingModel().factor || 1;
+  const sliced = state.lastSlice && state.lastSlice.key === sliceKey() ? state.lastSlice.secs : null;
+  const pairs = [[sliced ? 'Total time, sliced' : 'Total time, estimate', fmtTime((sliced ?? est.secs) * factor + prep.secs)], ['Getting ready', prepLabel(prep)], ['Filament', `~${est.grams.toFixed(0)} g`],
+    ['Quality', `${goal.label} · ${goal.layer} mm`], isMulti() ? ['Colours', `${state.colors.length}${state.painted ? ' (painted)' : ''}`] : ['Slot', `${state.slot + 1} · ${spoolName(state.slot) || (SLOTS[state.slot].label + ' ' + SLOTS[state.slot].name).trim()}`]];
+  sum.replaceChildren(...pairs.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]));
+  const big = sum.querySelector('dd');
+  if (big && render.lastTime !== undefined && render.lastTime !== big.textContent) big.classList.add('roll');
+  render.lastTime = big && big.textContent;
+  printBtn.disabled = false;
+  printBtn.textContent = issues.length ? 'Print it anyway' : 'Slice it';
+  sum.classList.remove('race');
+}
+
+// ---------- before / after printing ----------
+const BEDCHECK = { quick: ['Quick', 'Only where it prints, 9 spots'], normal: ['Normal', 'Whole bed, the printer\'s own check'], off: ['Skip', 'Use the last check'] };
+const BED_NOTES = {
+  quick: 'Probes a 3 × 3 grid over just the area being printed, then heats the nozzle. Not tried on a stock AD5X yet: run the stock test (checkpoint 5) to confirm the printer accepts it.',
+  normal: 'The printer scans the whole bed before every print. Slowest, safest.',
+  off: 'Uses the last saved check. Fine if nothing has moved or been cleaned since.',
+};
+const GRIP = { off: ['Off', 'Nothing extra'], ears: ['Corner ears', 'Anchors on sharp corners'], brim: ['Full brim', 'A ring all the way round'] };
+const GRIP_NOTES = {
+  off: 'Prints straight onto the bed. Fine for big flat parts.',
+  ears: 'Little pads on the corners, sharp or tightly rounded, since that is where prints lift. Big round shapes get none. Snap off with your fingers.',
+  brim: 'A 5 mm ring stuck to the whole outline. Grippiest, takes a bit more cleaning up.',
+};
+const TUNES = { off: ['Off', 'Quiet'], chime: ['Chime', 'Three notes'], fanfare: ['Fanfare', 'A bit extra'] };
+const TUNE_NOTE = "From the printer's own speaker, right at the end of the print. Not confirmed on the AD5X yet: if it stays quiet, the printer doesn't do beeps.";
+const SPEED_QUIPS = ['Max speed, max acceleration. Expect ringing, rough walls and maybe a bit of spaghetti.',
+  'Everything flat out. If it survives, it was a good day.', 'Walls will ring like a bell. That\'s the fun part.',
+  'No brakes. Stay close and keep a hand near the pause button.'];
+const SOAK = { 0: ['Off', 'Start right away'], 120: ['2 min', 'PETG, big prints'], 300: ['5 min', 'ABS, ASA'] };
+// Getting-ready time: heating, bed check, soak, flow calibration. The slicer
+// leaves all of this out. Starts as guesses; the server swaps in real times
+// measured on this printer (engine/timing.py).
+const DEFAULT_TIMING = { base: 30, bed_heat_per_c: 2, nozzle_heat: 45, bed: { quick: 75, normal: 240, off: 0 }, flow: 120, factor: 1, learned: {}, prints: 0 };
+const timingModel = () => net.info?.timing || DEFAULT_TIMING;
+function bedTempNow() {
+  const mats = isMulti() ? state.colors.map(c => SLOTS[c.slot]?.mat) : [SLOTS[state.slot]?.mat];
+  return Math.max(...mats.map(m => MATERIALS[m]?.bed ?? 60));
+}
+function prepTime(bedTemp = bedTempNow()) {
+  const t = timingModel(), o = state.start;
+  const parts = [['heat up', t.base + t.bed_heat_per_c * Math.max(0, bedTemp - 25) + t.nozzle_heat],
+    [BEDCHECK[o.bed][0].toLowerCase() + ' bed check', t.bed[o.bed] ?? 0],
+    ['soak', o.soak || 0], ['flow calibration', o.flow ? t.flow : 0]].filter(([, v]) => v > 0);
+  const learned = t.learned?.[o.bed];
+  return { secs: parts.reduce((a, [, v]) => a + v, 0), parts, learned };
+}
+const prepLabel = p => `~${fmtTime(p.secs)} · ${p.parts.map(([k]) => k).join(', ')}${p.learned ? ` (bed check timed on ${p.learned} of your prints)` : ''}`;
+function setStart(patch) {
+  Object.assign(state.start, patch);
+  try { localStorage.setItem('easy-start', JSON.stringify(state.start)); } catch {}
+}
+function renderStart() {
+  const seg = (id, table, key, num) => document.getElementById(id).replaceChildren(...Object.entries(table).map(([v, [label, desc]]) =>
+    el('button', { class: 'goal', 'aria-pressed': String(state.start[key]) === String(v), onclick: () => { setStart({ [key]: num ? +v : v }); render(); } }, label, el('small', {}, desc))));
+  seg('optbed', BEDCHECK, 'bed', false);
+  seg('optsoak', SOAK, 'soak', true);
+  seg('opttune', TUNES, 'tune', false);
+  document.getElementById('opttunenote').textContent = TUNE_NOTE;
+
+  document.getElementById('optbednote').textContent = BED_NOTES[state.start.bed] || '';
+  document.getElementById('optpark').checked = !!state.start.park;
+  document.getElementById('optskirt').checked = !!state.start.skirt;
+  seg('optgrip', GRIP, 'grip', false);
+  document.getElementById('optgripnote').textContent = GRIP_NOTES[state.start.grip] || '';
+  document.getElementById('optflow').checked = !!state.start.flow;
+}
+document.getElementById('optpark').onchange = e => setStart({ park: e.target.checked });
+document.getElementById('optskirt').onchange = e => { setStart({ skirt: e.target.checked }); render(); };
+document.getElementById('optflow').onchange = e => { setStart({ flow: e.target.checked }); render(); };
+
+
+// ---------- v1.1 bits: spool names, recent files, about, links, tune test ----------
+// Spool names are remembered per slot, material and colour, so a new spool starts unnamed.
+const spoolNames = (() => { try { return JSON.parse(localStorage.getItem('beige-spools') || '{}'); } catch { return {}; } })();
+const spoolKey = i => SLOTS[i] ? `${i}|${SLOTS[i].label}|${SLOTS[i].color}` : '';
+function spoolName(i) { return spoolNames[spoolKey(i)] || ''; }
+function setSpoolName(i, v) {
+  const k = spoolKey(i); v = v.trim();
+  if (v) spoolNames[k] = v; else delete spoolNames[k];
+  try { localStorage.setItem('beige-spools', JSON.stringify(spoolNames)); } catch {}
+}
+document.getElementById('namespools').onclick = () => {
+  state.naming = !state.naming;
+  document.getElementById('namespools').textContent = state.naming ? 'Done naming' : 'Name your spools';
+  render();
+  if (state.naming) document.querySelector('#slots input:not([disabled])')?.focus();
+};
+
+// Recent files: kept in this app window's own storage, newest first.
+const RECENT_MAX = 6, RECENT_BYTES = 60 * 1024 * 1024;
+function recentDB() {
+  return new Promise((ok, fail) => {
+    const r = indexedDB.open('beige', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('recent', { keyPath: 'name' });
+    r.onsuccess = () => ok(r.result); r.onerror = () => fail(r.error);
+  });
+}
+async function recentAll() {
+  try {
+    const db = await recentDB();
+    return await new Promise(ok => { const q = db.transaction('recent').objectStore('recent').getAll(); q.onsuccess = () => ok(q.result.sort((a, b) => b.at - a.at)); q.onerror = () => ok([]); });
+  } catch { return []; }
+}
+async function rememberFiles(files) {
+  const total = files.reduce((n, f) => n + f.size, 0);
+  if (!files.length || total > RECENT_BYTES) return;
+  try {
+    const name = files.map(f => f.name).join(' + ');
+    const entry = { name, at: Date.now(), files: await Promise.all(files.map(async f => ({ name: f.name, data: await f.arrayBuffer() }))) };
+    const list = await recentAll(), db = await recentDB();
+    const tx = db.transaction('recent', 'readwrite'), st = tx.objectStore('recent');
+    st.put(entry);
+    list.filter(r => r.name !== name).slice(RECENT_MAX - 1).forEach(r => st.delete(r.name));
+    tx.oncomplete = renderRecent;
+  } catch {}
+}
+async function renderRecent() {
+  const box = document.getElementById('recent'), list = await recentAll();
+  box.hidden = !list.length;
+  box.replaceChildren(el('div', { class: 'optlabel' }, 'Recent'), el('div', { class: 'row' }, ...list.map(r =>
+    el('button', { class: 'btn', title: `${r.name}, ${new Date(r.at).toLocaleString()}`,
+      onclick: () => loadFile(r.files.map(f => new File([f.data], f.name))) }, r.name.length > 34 ? r.name.slice(0, 32) + '…' : r.name))));
+}
+renderRecent();
+
+// About, what's new and the small settings.
+const adlg = document.getElementById('adlg');
+document.getElementById('aboutbtn').onclick = () => { if (net.info?.version) document.getElementById('aver').textContent = net.info.version; adlg.showModal(); };
+document.getElementById('aclose').onclick = () => adlg.close();
+document.getElementById('aprinter').onclick = () => { adlg.close(); openPrinter(); };
+document.getElementById('aforget').onclick = () => {
+  for (const k of ['easy-start', 'beige-spools', 'beige-watch']) { try { localStorage.removeItem(k); } catch {} }
+  try { indexedDB.deleteDatabase('beige'); } catch {}
+  location.reload();
+};
+// My channel opens in the normal browser, not inside the app window.
+for (const id of ['madeby', 'madeby2']) document.getElementById(id).onclick = e => {
+  e.preventDefault();
+  const href = e.currentTarget.href;
+  postJSON('/api/open', { url: href }).catch(() => window.open(href, '_blank'));
+};
+
+
+
+// ---------- bed scan: the app touches the bed at 25 spots and maps it ----------
+const bdlg = document.getElementById('bdlg');
+const bscan = { timer: null, view: null, history: [] };
+// below average = blue-grey, above = orange, level = paper
+function bedColour(dev, span) {
+  const t = Math.max(-1, Math.min(1, dev / span));
+  const mix = (a, b, k) => a.map((v, i) => Math.round(v + (b[i] - v) * k));
+  const paper = [233, 221, 196], low = [74, 110, 140], high = [226, 83, 27];
+  const c = t < 0 ? mix(paper, low, -t) : mix(paper, high, t);
+  return `rgb(${c.join(',')})`;
+}
+function bedMap(points, nowIdx) {
+  const done = points.filter(p => p.z != null);
+  const mean = done.length ? done.reduce((n, p) => n + p.z, 0) / done.length : 0;
+  const devs = done.map(p => p.z - mean);
+  const span = Math.max(0.1, ...devs.map(Math.abs));
+  const xs = [...new Set(points.map(p => p.x))].sort((a, b) => a - b);
+  const ys = [...new Set(points.map(p => p.y))].sort((a, b) => b - a);   // back row on top
+  const cells = [];
+  for (const y of ys) for (const x of xs) {
+    const i = points.findIndex(p => p.x === x && p.y === y), p = points[i];
+    const d = el('div', { title: `X ${x}, Y ${y}` });
+    if (p.z == null) { d.className = 'todo' + (i === nowIdx ? ' now' : ''); d.textContent = '·'; }
+    else { const dev = p.z - mean; d.style.background = bedColour(dev, span); d.textContent = (dev >= 0 ? '+' : '') + dev.toFixed(2); }
+    cells.push(d);
+  }
+  const map = el('div', { class: 'bedmap' }, ...cells);
+  map.style.gridTemplateColumns = `repeat(${xs.length}, 1fr)`;
+  const key = el('div', { class: 'bedkey' }, `-${span.toFixed(2)}`, el('i'), `+${span.toFixed(2)} mm`);
+  key.querySelector('i').style.background = `linear-gradient(90deg, ${bedColour(-1, 1)}, ${bedColour(0, 1)}, ${bedColour(1, 1)})`;
+  return [el('div', { class: 'bedside' }, el('span', {}, 'Back'), el('span', {}, 'seen from above')), map,
+    el('div', { class: 'bedside' }, el('span', {}, 'Front'), el('span', {}, 'mm from the average')), key];
+}
+function bedVerdict(points) {
+  const zs = points.filter(p => p.z != null).map(p => p.z);
+  if (zs.length < 4) return [];
+  const range = Math.max(...zs) - Math.min(...zs);
+  const say = range < 0.15 ? 'Nice and flat. Skip is fine if nothing has moved since the last check.'
+    : range < 0.3 ? 'A little uneven, which is normal. Quick or Normal bed check takes care of it.'
+    : 'Quite uneven. Keep Normal bed check on, and make sure the plate is clean and sitting flat on the magnet.';
+  return [el('div', { class: 'bedverdict' }, el('b', {}, `${range.toFixed(2)} mm`), 'between the highest and lowest spot. ' + say)];
+}
+const SCAN_SAY = {
+  starting: 'Sending the scan and heating up. The bed warms to print temperature first, so this bit takes a few minutes.',
+  stopped: 'The scan stopped before it finished. Here is what it got.',
+  didnt_start: 'The printer took the scan but never started moving. Cancel it on the printer screen. Your printer might not allow this kind of job.',
+  timeout: 'The scan took too long, so I stopped following it.',
+  cancelled: 'Scan cancelled.',
+};
+function renderBed() {
+  const v = bscan.view, last = bscan.history[bscan.history.length - 1];
+  const body = [], btns = [];
+  const running = v && (v.state === 'starting' || v.state === 'scanning');
+  if (running) {
+    const now = v.points.findIndex(p => p.z == null);
+    body.push(el('p', {}, v.state === 'scanning' ? `Touching spot ${Math.min(v.done + 1, v.total)} of ${v.total}…` : SCAN_SAY.starting), ...bedMap(v.points, v.state === 'scanning' ? now : -1));
+    btns.push(el('button', { class: 'btn', onclick: cancelScan }, 'Cancel scan'), el('button', { class: 'btn primary', onclick: () => bdlg.close() }, 'Hide'));
+  } else {
+    if (v && v.state !== 'done') body.push(el('p', { class: 'msg' }, v.error || SCAN_SAY[v.state] || ''));
+    const pts = v?.points?.some(p => p.z != null) ? v.points : last?.points;
+    if (pts) body.push(...bedVerdict(pts), ...bedMap(pts, -1), el('p', { class: 'note' }, v?.state === 'done' ? 'Just now.' : `Scanned ${last?.at || ''}.`));
+    else body.push(el('p', {}, 'The app touches the nozzle to the bed at 25 spots, reads the height at each one, and draws a map of the high and low bits. Takes about 5 minutes, most of it heating up.'));
+    const clear = el('input', { type: 'checkbox', id: 'bclear' });
+    const go = el('button', { class: 'btn primary', disabled: true, onclick: startScan }, pts ? 'Scan again' : 'Scan my bed');
+    clear.onchange = () => go.disabled = !clear.checked;
+    body.push(el('label', { class: 'tick' }, clear, ' The bed is clear: nothing on it, no leftover prints'));
+    btns.push(el('button', { class: 'btn', onclick: () => bdlg.close() }, 'Close'), go);
+  }
+  document.getElementById('bbody').replaceChildren(...body);
+  document.getElementById('bbtns').replaceChildren(...btns);
+}
+async function pollScan() {
+  try { const r = await api('/api/bedscan'); bscan.view = r.scan; bscan.history = r.history || []; } catch {}
+  renderBed();
+  const running = bscan.view && (bscan.view.state === 'starting' || bscan.view.state === 'scanning');
+  clearTimeout(bscan.timer);
+  if (running) bscan.timer = setTimeout(pollScan, 1500);
+}
+async function startScan() {
+  try {
+    const r = await postJSON('/api/bedscan', { action: 'start', bed: bedTempNow() });
+    bscan.view = r.scan; renderBed(); pollScan();
+  } catch (e) { document.getElementById('bbody').prepend(el('p', { class: 'msg' }, e.message)); }
+}
+async function cancelScan() { try { await postJSON('/api/bedscan', { action: 'cancel' }); } catch {} setTimeout(pollScan, 1500); }
+document.getElementById('bedscanbtn').onclick = () => {
+  if (!net.configured || !net.status?.online) { openPrinter(); return; }
+  renderBed(); bdlg.showModal(); pollScan();
+};
+
+// ---------- loading ----------
+const msgEl = document.getElementById('msg');
+const showMsg = t => { msgEl.textContent = t; msgEl.hidden = !t; };
+const loader = new STLLoader();
+async function loadFile(fileOrList) {
+  const files = Array.from(fileOrList?.length !== undefined ? fileOrList : [fileOrList]).filter(Boolean);
+  const bad = files.find(f => !/\.(stl|3mf)$/i.test(f.name));
+  if (!files.length || bad) { showMsg('I only do .stl and .3mf. Export it as one of those and try again.'); return; }
+  const threes = files.filter(f => /\.3mf$/i.test(f.name));
+  showMsg('');
+  try {
+    if (threes.length) {
+      if (files.length > 1) { showMsg('Open one 3MF at a time (it already holds all its colours).'); return; }
+      await load3mf(threes[0]);
+      if (state.project) rememberFiles(files);
+      return;
+    }
+    if (files.length === 1) { loadGeometry(loader.parse(await files[0].arrayBuffer()), files[0].name); rememberFiles(files); return; }
+    if (files.length > 4) { showMsg(`That's ${files.length} files. The AD5X has 4 slots, so use up to 4 (one per colour).`); return; }
+    // Several STLs exported from one design: keep their positions, one colour each.
+    const geoms = [];
+    for (const f of files) geoms.push(posOnly(loader.parse(await f.arrayBuffer())));
+    const faceTool = new Uint8Array(geoms.reduce((n, g) => n + g.attributes.position.count / 3, 0));
+    let at = 0;
+    geoms.forEach((g, i) => { const n = g.attributes.position.count / 3; faceTool.fill(i, at, at + n); at += n; });
+    const colors = files.map((f, i) => ({ name: `Colour ${i + 1}`, parts: f.name.replace(/\.stl$/i, ''), color: PALETTE[i], tool: i, slot: i }));
+    loadGeometry(mergeGeometries(geoms), files.map(f => f.name.replace(/\.stl$/i, '')).join(' + ').slice(0, 60) + '.stl', { colors, faceTool });
+    rememberFiles(files);
+  } catch (e) { showMsg('Couldn\'t read that file. It might be damaged (' + e.message + ').'); }
+}
+
+async function load3mf(file) {
+  if (!net.server) { showMsg('3MF files need the app server. Open the app with the Beige Slicer shortcut.'); return; }
+  showMsg('Reading ' + file.name + '…');
+  const r = await api('/api/import3mf', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: await file.arrayBuffer() });
+  showMsg('');
+  // Colours: painted models can use any of the project's filaments; otherwise only the ones parts use.
+  const used = [...new Set(r.parts.map(p => p.tool))].sort((a, b) => a - b);
+  const tools = r.painted ? r.colors.map((_, i) => i).concat(used.filter(t => t >= r.colors.length)) : used;
+  const colors = tools.map((t, k) => ({
+    name: `Colour ${k + 1}`, tool: t, color: r.colors[t] || PALETTE[k % 4], slot: k % SLOTS.length,
+    parts: r.parts.filter(p => p.tool === t).map(p => p.name).slice(0, 3).join(', '),
+  }));
+  const arrays = r.parts.map(p => new Float32Array(Uint8Array.from(atob(p.positions), c => c.charCodeAt(0)).buffer));
+  const total = arrays.reduce((n, a) => n + a.length, 0);
+  const pos = new Float32Array(total), faceTool = new Uint8Array(total / 9);
+  let at = 0;
+  r.parts.forEach((p, i) => {
+    pos.set(arrays[i], at);
+    faceTool.fill(Math.max(0, colors.findIndex(c => c.tool === p.tool)), at / 9, (at + arrays[i].length) / 9);
+    at += arrays[i].length;
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const notes = [...r.notes];
+  if (colors.length > 4) notes.push(`This model lists ${colors.length} colours. The printer has 4 slots, so two colours can share a slot. After slicing, colours the model doesn't use are skipped.`);
+  loadGeometry(g, file.name, { colors, faceTool, project: r.project, painted: r.painted, notes, toolCount: Math.max(r.colors.length, ...tools.map(t => t + 1)) });
+}
+
+// Helvetiker Bold (from three.js), only the letters the samples use.
+const FONT_DATA = {"glyphs":{"D":{"x_min":0,"x_max":864,"ha":968,"o":"m 400 1013 q 736 874 608 1013 q 864 523 864 735 q 717 146 864 293 q 340 0 570 0 l 0 0 l 0 1013 l 400 1013 m 398 837 l 206 837 l 206 182 l 372 182 q 584 276 507 182 q 657 504 657 365 q 594 727 657 632 q 398 837 522 837 "},"B":{"x_min":0,"x_max":835,"ha":938,"o":"m 674 547 q 791 450 747 518 q 835 304 835 383 q 718 75 835 158 q 461 0 612 0 l 0 0 l 0 1013 l 477 1013 q 697 951 609 1013 q 797 754 797 880 q 765 630 797 686 q 674 547 734 575 m 438 621 q 538 646 495 621 q 590 730 590 676 q 537 814 590 785 q 436 838 494 838 l 199 838 l 199 621 l 438 621 m 445 182 q 561 211 513 182 q 618 311 618 247 q 565 410 618 375 q 444 446 512 446 l 199 446 l 199 182 l 445 182 "},"E":{"x_min":0,"x_max":761.109375,"ha":824,"o":"m 761 0 l 0 0 l 0 1013 l 734 1013 l 734 837 l 206 837 l 206 621 l 690 621 l 690 446 l 206 446 l 206 186 l 761 186 l 761 0 "},"L":{"x_min":0,"x_max":704.171875,"ha":763,"o":"m 704 0 l 0 0 l 0 1013 l 208 1013 l 208 186 l 704 186 l 704 0 "}," ":{"x_min":0,"x_max":0,"ha":375},"I":{"x_min":41,"x_max":249,"ha":365,"o":"m 249 0 l 41 0 l 41 1013 l 249 1013 l 249 0 "},"G":{"x_min":0,"x_max":971,"ha":1057,"o":"m 971 -1 l 829 -1 l 805 118 q 479 -29 670 -29 q 126 133 261 -29 q 0 509 0 286 q 130 884 0 737 q 493 1040 268 1040 q 790 948 659 1040 q 961 698 920 857 l 736 698 q 643 813 709 769 q 500 857 578 857 q 285 746 364 857 q 213 504 213 644 q 285 263 213 361 q 505 154 365 154 q 667 217 598 154 q 761 374 736 280 l 548 374 l 548 548 l 971 548 l 971 -1 "},"A":{"x_min":0,"x_max":966.671875,"ha":1069,"o":"m 966 0 l 747 0 l 679 208 l 286 208 l 218 0 l 0 0 l 361 1013 l 600 1013 l 966 0 m 623 376 l 480 810 l 340 376 l 623 376 "}},"cssFontWeight":"bold","ascender":1216,"underlinePosition":-100,"cssFontStyle":"normal","boundingBox":{"yMin":-333,"xMin":-162,"yMax":1216,"xMax":1681},"resolution":1000,"original_font_information":{"postscript_name":"Helvetiker-Bold","version_string":"Version 1.00 2004 initial release","vendor_url":"http://www.magenta.gr","full_font_name":"Helvetiker Bold","font_family_name":"Helvetiker","copyright":"Copyright (c) Magenta ltd, 2004.","description":"","trademark":"","designer":"","designer_url":"","unique_font_identifier":"Magenta ltd:Helvetiker Bold:22-10-104","license_url":"http://www.ellak.gr/fonts/MgOpen/license.html","license_description":"Copyright (c) 2004 by MAGENTA Ltd. All Rights Reserved.\r\n\r\nPermission is hereby granted, free of charge, to any person obtaining a copy of the fonts accompanying this license (\"Fonts\") and associated documentation files (the \"Font Software\"), to reproduce and distribute the Font Software, including without limitation the rights to use, copy, merge, publish, distribute, and/or sell copies of the Font Software, and to permit persons to whom the Font Software is furnished to do so, subject to the following conditions: \r\n\r\nThe above copyright and this permission notice shall be included in all copies of one or more of the Font Software typefaces.\r\n\r\nThe Font Software may be modified, altered, or added to, and in particular the designs of glyphs or characters in the Fonts may be modified and additional glyphs or characters may be added to the Fonts, only if the fonts are renamed to names not containing the word \"MgOpen\", or if the modifications are accepted for inclusion in the Font Software itself by the each appointed Administrator.\r\n\r\nThis License becomes null and void to the extent applicable to Fonts or Font Software that has been modified and is distributed under the \"MgOpen\" name.\r\n\r\nThe Font Software may be sold as part of a larger software package but no copy of one or more of the Font Software typefaces may be sold by itself. \r\n\r\nTHE FONT SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL MAGENTA OR PERSONS OR BODIES IN CHARGE OF ADMINISTRATION AND MAINTENANCE OF THE FONT SOFTWARE BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM OTHER DEALINGS IN THE FONT SOFTWARE.","manufacturer_name":"Magenta ltd","font_sub_family_name":"Bold"},"descender":-334,"familyName":"Helvetiker","lineHeight":1549,"underlineThickness":50};
+let fontPromise;
+const getFont = () => fontPromise ||= Promise.resolve(new FontLoader().parse(FONT_DATA));
+const posOnly = g => { g = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(g.attributes)) if (k !== 'position') g.deleteAttribute(k); return g; };
+const text = (font, str, size, depth) => {
+  const g = new TextGeometry(str, { font, size, height: depth, curveSegments: 6, bevelEnabled: false });
+  g.computeBoundingBox(); const b = g.boundingBox;
+  return g.translate(-(b.min.x + b.max.x) / 2, -(b.min.y + b.max.y) / 2, 0);
+};
+
+// 40 mm coin, 3 mm thick. Straight sides with ridges up the edge like a real
+// coin (nothing hangs out in mid-air). BEIGELAD sits on top in the second colour,
+// exactly one layer tall (the goal's layer height), so the coin's top is one
+// unbroken surface and there's a single colour swap. (The flush inlay of
+// 2026-11-22 chopped the top into slivers between letters and printed rough.)
+// Helvetiker Bold at 5.2 mm: strokes about 1 mm, 35 mm wide, clear of the ridges.
+function coinGeometry(font, layer) {
+  const R = 20, ridges = 90, shape = new THREE.Shape();
+  for (let i = 0; i <= ridges * 2; i++) {
+    const a = i / (ridges * 2) * Math.PI * 2, r = i % 2 ? R - 0.35 : R;
+    i ? shape.lineTo(r * Math.cos(a), r * Math.sin(a)) : shape.moveTo(r, 0);
+  }
+  const body = posOnly(new THREE.ExtrudeGeometry(shape, { depth: 3, bevelEnabled: false, curveSegments: 1 }));
+  const name = posOnly(text(font, 'BEIGELAD', 5.2, layer).translate(0, 0, 3));
+  const faceTool = new Uint8Array(body.attributes.position.count / 3 + name.attributes.position.count / 3);
+  faceTool.fill(1, body.attributes.position.count / 3);
+  return { geom: mergeGeometries([body, name]), faceTool };
+}
+
+// The coin's lettering follows the goal: when the layer height changes, swap the
+// geometry in place and keep the colours, slots and fixes as they are.
+async function refreshCoin() {
+  if (state.sample !== 'coin' || state.sampleLayer === GOALS[state.goal].layer) return;
+  const { geom, faceTool } = coinGeometry(await getFont(), GOALS[state.goal].layer);
+  let g = geom; g.computeBoundingBox();
+  const c = new THREE.Vector3(); g.boundingBox.getCenter(c); g.translate(-c.x, -c.y, -c.z);
+  Object.assign(state, { base: g, faceTool, sampleLayer: GOALS[state.goal].layer });
+  state.colors.find(c => c.tool === 1).parts = `BEIGELAD, raised ${state.sampleLayer} mm`;
+  cache.clear();
+  rebuild();
+}
+
+async function sample(kind) {
+  if (kind === 'coin' || kind === 'b') {
+    let font;
+    font = await getFont();
+    if (kind === 'coin') {
+      const layer = GOALS[state.goal].layer;
+      const { geom, faceTool } = coinGeometry(font, layer);
+      const colors = [
+        { name: 'Coin', parts: 'the coin', color: SLOTS[0]?.color || PALETTE[0], tool: 0, slot: 0 },
+        { name: 'Name', parts: `BEIGELAD, raised ${layer} mm`, color: SLOTS[1]?.color || PALETTE[1], tool: 1, slot: 1 },
+      ];
+      loadGeometry(geom, 'beigelad-coin.stl', { colors, faceTool, sample: 'coin' });
+      state.sampleLayer = layer;
+    } else {
+      // Letter B 40 mm tall, 10 mm thick, standing upright
+      loadGeometry(posOnly(text(font, 'B', 40, 10).rotateX(Math.PI / 2)), 'standing-b.stl');
+    }
+    return;
+  }
+  const box = (w, d, h, x, y, z) => new THREE.BoxGeometry(w, d, h).translate(x, y, z).toNonIndexed();
+  if (kind === 'hook') loadGeometry(mergeGeometries([box(16, 16, 60, 0, 0, 30), box(70, 16, 10, 0, 0, 65)]), 'sample-hook.stl');
+  else loadGeometry(new THREE.CylinderGeometry(4, 4, 80, 24).rotateX(Math.PI / 2).toNonIndexed(), 'sample-pin.stl');
+}
+
+const fileInput = document.getElementById('file');
+document.getElementById('pick').onclick = () => fileInput.click();
+document.getElementById('change').onclick = () => {
+  document.getElementById('drop').classList.remove('hidden');
+  document.getElementById('fileinfo').classList.add('hidden');
+};
+fileInput.onchange = () => loadFile(fileInput.files);
+document.querySelectorAll('[data-sample]').forEach(b => b.onclick = () => sample(b.dataset.sample));
+
+const mask = document.getElementById('dragmask');
+let depth = 0;
+addEventListener('dragenter', e => { e.preventDefault(); depth++; mask.classList.add('on'); });
+addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; mask.classList.remove('on'); } });
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', e => { e.preventDefault(); depth = 0; mask.classList.remove('on'); loadFile(e.dataTransfer.files); });
+
+// ---------- local server: real slicing + the printer over Wi-Fi ----------
+// server.py slices with Orca-Flashforge and talks to the printer. Without it
+// (index.html opened straight from disk) the app still checks models.
+const net = { server: false, info: null, status: null, live: false, configured: false };
+const IDLE = ['ready', 'completed', 'cancel', 'standby', 'complete', 'cancelled'];
+const BUSY_WORDS = { printing: 'printing', pause: 'paused', pausing: 'pausing', heating: 'heating up', busy: 'busy',
+  calibrate_doing: 'calibrating', canceling: 'cancelling', error: 'error', downloading: 'receiving a file', loading: 'loading filament' };
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, opts);
+  const j = await r.json().catch(() => ({ error: `The app server answered ${r.status}.` }));
+  if (!r.ok || j.error) throw new Error(j.error || `The app server answered ${r.status}.`);
+  return j;
+}
+const postJSON = (path, body) => api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+const b64 = str => btoa(String.fromCharCode(...new TextEncoder().encode(str)));
+
+function setConn(dot, text) {
+  document.getElementById('conndot').className = 'dot ' + dot;
+  document.getElementById('connstate').textContent = text;
+}
+
+async function refreshInfo() {
+  try {
+    const before = NOZ();
+    net.info = await api('/api/info');
+    net.server = true;
+    if (NOZ() !== before) { state.lastSlice = null; rebuild(); render(); refreshCoin(); }
+    const p = net.info.printers.find(x => x.id === net.info.printer);
+    document.getElementById('connname').textContent = p ? p.label.replace('Flashforge ', '') : 'Printer';
+    const c = net.info.connection;
+    net.configured = !!(c.ip && (c.serial || p?.fields.indexOf('serial') < 0));
+    const problems = p?.problems || [];
+    document.getElementById('printnote').textContent = problems.length
+      ? 'Can\'t slice yet: ' + problems.join('; ') + '.'
+      : 'Rough guess for now. Slicing gives the real time.';
+  } catch {
+    net.server = false;
+    setConn('off', 'open the Beige Slicer shortcut to slice and print');
+    document.getElementById('printnote').textContent = 'Checks only. Open the app with the Beige Slicer shortcut to slice and print.';
+    return;
+  }
+  await refreshStatus();
+}
+
+async function refreshStatus() {
+  if (!net.server) return;
+  if (!net.configured) { net.live = false; setConn('off', 'not set up, tap to connect'); render(); return; }
+  try { net.status = await api('/api/status'); } catch (e) { net.status = { online: false, error: e.message }; }
+  const st = net.status;
+  if (!st.online) { net.live = false; setConn('off', 'can\'t reach the printer'); render(); return; }
+  if (st.name) document.getElementById('connname').textContent = st.name;
+  if (st.slots && st.slots.length) {
+    const live = st.slots.map(s => ({ slotId: s.slot, mat: normMat(s.material), label: s.material || '—', name: '', color: s.loaded ? s.color : 'transparent', loaded: s.loaded }));
+    const changed = JSON.stringify(live) !== JSON.stringify(SLOTS);
+    SLOTS.splice(0, SLOTS.length, ...live);
+    net.live = true;
+    if (state.slot >= SLOTS.length) state.slot = 0;
+    if (changed && !SLOTS[state.slot].loaded) { const f = SLOTS.findIndex(s => s.loaded); if (f >= 0) state.slot = f; }
+  }
+  const word = BUSY_WORDS[st.state];
+  if (IDLE.includes(st.state)) setConn('on', 'ready');
+  else if (st.state === 'printing' && st.progress != null) setConn('busy', `printing ${Math.round(st.progress * (st.progress <= 1 ? 100 : 1))}%`);
+  else setConn(st.state === 'error' ? 'off' : 'busy', word || st.state);
+  render();
+  if (watch.open) updateWatchInfo();
+}
+
+setInterval(() => { if (net.server && net.configured && !document.hidden) refreshStatus(); }, 5000);
+// Tells the app server this page is still open (it stops itself once every window is closed).
+setInterval(() => { if (net.server) fetch('/api/ping').catch(() => {}); }, 10000);
+
+// Current placed model (rotation and scale already applied) as a binary STL.
+function toSTL(g) {
+  const p = g.attributes.position.array, n = p.length / 9;
+  const buf = new ArrayBuffer(84 + n * 50), dv = new DataView(buf);
+  dv.setUint32(80, n, true);
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), nn = new THREE.Vector3(), t = new THREE.Vector3();
+  let o = 84;
+  for (let f = 0; f < n; f++) {
+    a.fromArray(p, f * 9); b.fromArray(p, f * 9 + 3); c.fromArray(p, f * 9 + 6);
+    nn.subVectors(b, a).cross(t.subVectors(c, a)).normalize();
+    for (const v of [nn, a, b, c]) { dv.setFloat32(o, v.x, true); dv.setFloat32(o + 4, v.y, true); dv.setFloat32(o + 8, v.z, true); o += 12; }
+    o += 2;
+  }
+  return buf;
+}
+
+// Multicolour from STLs: one STL per colour, faces already rotated and scaled.
+function toSTLParts(g) {
+  const p = g.attributes.position.array, parts = [];
+  state.colors.forEach((c, k) => {
+    const sel = [];
+    for (let f = 0; f < state.faceTool.length; f++) if (state.faceTool[f] === k) for (let i = 0; i < 9; i++) sel.push(p[f * 9 + i]);
+    if (!sel.length) return;
+    const pg = new THREE.BufferGeometry();
+    pg.setAttribute('position', new THREE.Float32BufferAttribute(sel, 3));
+    parts.push({ buf: toSTL(pg), tool: c.tool });
+  });
+  return parts;
+}
+
+// ---------- print dialog ----------
+const dlg = document.getElementById('dlg');
+const D = id => document.getElementById(id);
+function dlgShow({ title, pairs = [], note = '', msg = '', buttons = [] }) {
+  D('dlgtitle').textContent = title;
+  D('dlgmsg').textContent = msg; D('dlgmsg').hidden = !msg;
+  D('dlgsum').replaceChildren(...pairs.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]));
+  D('dlgnote').textContent = note;
+  D('dlgbtns').replaceChildren(...buttons);
+  if (!dlg.open) dlg.showModal();
+}
+const closeBtn = (label = 'Close') => el('button', { class: 'btn', onclick: () => dlg.close() }, label);
+
+function guessPairs(s) {
+  const est = estimate();
+  return [['Model', s.model], ['Quality', `${GOALS[state.goal].label} · ${s.layer_height} mm`],
+    ['Walls / infill', `${s.wall_loops} · ${s.sparse_infill_density}`], ['Supports', s.enable_support ? `${supportPlan().label} · ${s.support_top_z_distance} mm gap` : 'none'],
+    ['Bed grip', state.brim || state.start.grip === 'brim' ? 'full brim, 5 mm' : state.start.grip === 'ears' ? 'ears on sharp corners' : 'none'], ['Skirt', state.start.skirt && !state.brim ? `${GOALS[state.goal].skirt} loop${GOALS[state.goal].skirt > 1 ? 's' : ''}, 2 mm out` : 'none'], isMulti() ? ['Colours', `${state.colors.length}`] : ['Filament', `Slot ${s.filament_slot} · ${s.filament_type}`],
+    ['Time', '~' + fmtTime(est.secs)], ['Weight', `~${est.grams.toFixed(0)} g`]];
+}
+
+// A 140x110 PNG of the 3D view, written into the G-code so the printer's screen
+// (and the Fleet Bot) show the real model instead of a blank file icon.
+function thumbPNG() {
+  try {
+    renderer.render(scene, camera);           // draw now, so the canvas still holds the frame
+    const src = renderer.domElement, W = 140, H = 110;
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    let sw = src.width, sh = sw * H / W;
+    if (sh > src.height) { sh = src.height; sw = sh * W / H; }
+    g.drawImage(src, (src.width - sw) / 2, (src.height - sh) / 2, sw, sh, 0, 0, W, H);
+    return c.toDataURL('image/png').split(',')[1];
+  } catch (e) { return null; }
+}
+
+let job = null;
+D('print').onclick = async () => {
+  const s = settings();
+  D('dlgcode').textContent = JSON.stringify(s, null, 2);
+  if (!net.server) {
+    dlgShow({ title: 'Checks done', pairs: guessPairs(s),
+      note: 'To slice and print, close this page and double-click the Beige Slicer shortcut.', buttons: [closeBtn()] });
+    return;
+  }
+  dlgShow({ title: 'Slicing…', pairs: [['Model', s.model], ['Quality', `${GOALS[state.goal].label} · ${s.layer_height} mm`]],
+    note: 'The slicer is working out every layer. Small parts take a few seconds, big ones up to a minute.', buttons: [] });
+  try {
+    const headers = { 'Content-Type': 'application/octet-stream', 'X-Settings': b64(JSON.stringify(s)) };
+    const thumb = thumbPNG();
+    if (thumb) headers['X-Thumb'] = thumb;
+    let body;
+    if (state.project) body = new ArrayBuffer(0);            // the server already has the 3MF
+    else if (isMulti()) {
+      const parts = toSTLParts(current.g);
+      headers['X-Parts'] = b64(JSON.stringify(parts.map(x => ({ bytes: x.buf.byteLength, tool: x.tool }))));
+      body = new Blob(parts.map(x => x.buf));
+    } else body = toSTL(current.g);
+    job = await api('/api/slice?name=' + encodeURIComponent(state.name || 'model.stl'), { method: 'POST', headers, body });
+    if (isMulti()) {
+      state.usedTools = job.stats.colors_used;
+      if (remapUsed()) {
+        // Matching changed a material (say PLA to PETG), so the file must be sliced again.
+        const s2 = settings();
+        D('dlgcode').textContent = JSON.stringify(s2, null, 2);
+        headers['X-Settings'] = b64(JSON.stringify(s2));
+        if (!state.project) body = isMulti() ? new Blob(toSTLParts(current.g).map(x => x.buf)) : body;
+        job = await api('/api/slice?name=' + encodeURIComponent(state.name || 'model.stl'), { method: 'POST', headers, body });
+        state.usedTools = job.stats.colors_used;
+        Object.assign(s, s2);
+      }
+      rebuild();
+    }
+  } catch (e) {
+    job = null;
+    dlgShow({ title: 'Couldn\'t slice', msg: e.message, pairs: guessPairs(s), buttons: [closeBtn()] });
+    return;
+  }
+  showSliced(s);
+};
+
+// Everything that changes the slicer's own time (not the getting-ready options).
+function sliceKey() { const { start, ...rest } = settings(); return JSON.stringify([state.name, state.rot, state.turn, state.scale, rest]); }
+function showSliced(s, extra = {}) {
+  const st = job.stats, slot = SLOTS[state.slot];
+  if (st.time) { state.lastSlice = { key: sliceKey(), secs: st.time }; render(); }
+  const prep = prepTime(+st.bed_temp || bedTempNow()), tm = timingModel(), factor = tm.factor || 1;
+  const printSecs = st.time ? st.time * factor : null;
+  const pairs = [['Model', s.model], ['Total time', printSecs != null ? fmtTime(printSecs + prep.secs) : '?'],
+    ['Getting ready', prepLabel(prep)],
+    ['Printing', printSecs != null ? fmtTime(printSecs) + (tm.prints ? ` (slicer said ${fmtTime(st.time)}, adjusted from ${tm.prints} of your prints)` : '') : '?'],
+    ['Filament', st.grams != null ? `${st.grams.toFixed(1)} g` : '?'],
+    ['Layers', `${st.layers ?? '?'} × ${st.layer_height} mm`], ['Supports', s.enable_support ? supportPlan().label : 'none'],
+];
+  if (isMulti()) {
+    for (const t of usedTools()) {
+      const c = state.colors.find(c => c.tool === t), sl = c && SLOTS[c.slot], g = st.grams_per_color?.[t];
+      pairs.push([c ? c.name : `Filament ${t + 1}`, `${sl ? `slot ${c.slot + 1} · ${sl.label}` : 'no slot'}${g != null ? ` · ${g.toFixed(1)} g` : ''}`]);
+    }
+    const skipped = state.colors.filter(c => !usedTools().includes(c.tool)).map(c => c.name);
+    if (skipped.length) pairs.push(['Not used', skipped.join(', ')]);
+    const usedC = state.colors.filter(c => usedTools().includes(c.tool));
+    const shared = usedC.filter((c, i) => usedC.findIndex(d => d.slot === c.slot) !== i);
+    if (shared.length) extra.warn = `${shared.map(c => c.name).join(', ')} share a slot with another colour, so those parts print in the same colour. Load another spool to keep them apart.`;
+  } else {
+    pairs.push(['Material', `${st.filament_profile} · ${st.nozzle_temp}°C / bed ${st.bed_temp}°C`],
+      ['Slot', net.live ? `${state.slot + 1} · ${slot.label}` : 'not connected']);
+  }
+  const download = el('a', { class: 'btn', href: `/api/job/${job.job}/gcode`, download: job.filename }, 'Save G-code (for USB)');
+  const buttons = [closeBtn(), el('button', { class: 'btn', onclick: () => { dlg.close(); openPreview(); } }, 'Preview layers'), download];
+  let note = [extra.warn, ...(job.notes || [])].filter(Boolean).join(' ');
+  const st2 = net.status;
+  if (!net.configured || !st2?.online) {
+    buttons.push(el('button', { class: 'btn primary', onclick: () => { dlg.close(); openPrinter(); } }, 'Connect printer'));
+    note = (note + ' Connect the printer to send it over Wi-Fi, or save it for a USB stick.').trim();
+  } else if (!IDLE.includes(st2.state)) {
+    note = (note + ` The printer is ${BUSY_WORDS[st2.state] || st2.state}. Save this to the printer now and start it from the printer's screen when it's free.`).trim();
+    buttons.push(el('button', { class: 'btn primary', onclick: () => sendJob(s, false) }, 'Save to printer'));
+  } else {
+    buttons.push(el('button', { class: 'btn', onclick: () => sendJob(s, false), title: 'Store it on the printer without starting' }, 'Save to printer'));
+    buttons.push(el('button', { class: 'btn primary', onclick: () => sendJob(s) }, 'Print it'));
+  }
+  dlgShow({ title: extra.title || 'Sliced. Ready when you are', msg: extra.msg || '', pairs, note, buttons });
+}
+
+// Once we know which colours the file really uses, make sure each has its own
+// loaded slot (painted 3MFs often list more colours than they use).
+// Returns true if that changed a material, so the file needs slicing again.
+function remapUsed() {
+  const used = state.colors.filter(c => (state.usedTools || []).includes(c.tool));
+  const loaded = SLOTS.filter(s => s.loaded).length;
+  const slots = used.map(c => c.slot);
+  const clash = new Set(slots).size < slots.length || used.some(c => !SLOTS[c.slot]?.loaded);
+  if (!clash || !net.live || loaded < used.length) return false;
+  const before = JSON.stringify(materialsByTool());
+  autoMap(used);
+  return JSON.stringify(materialsByTool()) !== before;
+}
+
+// Slicer filament indexes the sliced file really uses.
+const usedTools = () => job?.stats?.colors_used || (state.colors || []).map(c => c.tool);
+
+// What the printer needs to know: which IFS slot feeds each colour in the file.
+function slotMapping() {
+  if (!net.live) return null;
+  if (!isMulti() && !(state.colors && state.colors.length)) {
+    const slot = SLOTS[state.slot];
+    return slot.slotId ? [{ tool: 0, slot: slot.slotId, material: slot.label, color: slot.color }] : null;
+  }
+  return usedTools().map(t => {
+    const c = isMulti() ? state.colors.find(c => c.tool === t) : { slot: state.slot, color: SLOTS[state.slot].color, name: 'The model' };
+    const sl = c && SLOTS[c.slot];
+    if (!sl || !sl.loaded) throw new Error(`${c ? c.name : 'A colour'} has no loaded slot. Pick one, then slice again.`);
+    return { tool: t, slot: sl.slotId, material: sl.label, color: sl.color, toolColor: c.color || sl.color };
+  });
+}
+
+async function sendJob(s, start = true) {
+  let slots;
+  try { slots = slotMapping(); } catch (e) { showSliced(s, { title: 'Not sent', msg: e.message }); return; }
+  if (!start) {
+    dlgShow({ title: 'Saving to the printer…', note: 'Uploading over Wi-Fi. Nothing starts.', buttons: [] });
+    try {
+      await postJSON(`/api/job/${job.job}/send`, { start: false, level: state.start.bed === 'normal', flow: !!state.start.flow, slots });
+      dlgShow({ title: 'Saved on the printer', pairs: [['File', job.filename]],
+        note: 'When the printer is free, start it from its screen (Files). It may ask which slot feeds each colour. ' +
+          "The quick bed check, soak and park are in the file already. The printer's own whole-bed check and flow calibration are picked on its screen.",
+        buttons: [closeBtn('Done')] });
+    } catch (e) {
+      showSliced(s, { title: 'Not saved', msg: e.message + (/busy/i.test(e.message) ? " This printer won't take files while it's printing. Use Save G-code (for USB) instead, or wait." : '') });
+    }
+    return;
+  }
+  dlgShow({ title: 'Sending to the printer…', note: state.start.bed === 'normal' ? 'Uploading over Wi-Fi. The printer checks the bed, then starts.' : 'Uploading over Wi-Fi, then it starts.', buttons: [] });
+  try {
+    const r = await postJSON(`/api/job/${job.job}/send`, {
+      start: true, level: state.start.bed === 'normal', flow: !!state.start.flow,
+      slots,
+    });
+    state.sentJob = { job: job.job, filename: job.filename };
+    dlgShow({ title: 'Printing', note: r.message + ' Press Watch to follow it.', buttons: [closeBtn('Done'),
+      el('button', { class: 'btn primary', onclick: () => { dlg.close(); openWatch(); } }, 'Watch')] });
+    setTimeout(refreshStatus, 1500);
+  } catch (e) {
+    showSliced(s, { title: 'Not sent', msg: e.message });
+  }
+}
+
+// ---------- watch the print: printer camera, phone, USB webcam or live layers ----------
+const PHONE_APPS = {
+  droidcam: { label: 'DroidCam (free, Android and iPhone)', port: 4747, path: '/video',
+    help: 'Install DroidCam on the phone, open it, and type the WiFi IP it shows. DroidCam lets one viewer at a time, so close it on other devices.' },
+  ipwebcam: { label: 'IP Webcam (free, Android)', port: 8080, path: '/video',
+    help: 'Install IP Webcam, scroll down and tap Start server, then type the IP it shows at the bottom of the screen.' },
+  other: { label: 'Something else (paste its address)', help: 'Paste the address of an MJPEG stream (it usually ends in /video or /stream).' },
+};
+const WATCH_SOURCES = { printer: 'Printer camera', phone: 'Phone', usb: 'USB webcam', layers: 'Live layers' };
+const watch = {
+  open: false, stream: null,
+  cfg: (() => { try { return { source: 'layers', app: 'droidcam', phoneIp: '', url: '', camId: '', ...JSON.parse(localStorage.getItem('beige-watch') || '{}') }; } catch { return { source: 'layers', app: 'droidcam', phoneIp: '', url: '', camId: '' }; } })(),
+};
+const saveWatch = () => { try { localStorage.setItem('beige-watch', JSON.stringify(watch.cfg)); } catch {} };
+
+function stopWatchMedia() {
+  if (watch.stream) { watch.stream.getTracks().forEach(t => t.stop()); watch.stream = null; }
+  D('wbody').replaceChildren(); // also drops any MJPEG <img>, which closes that stream
+}
+function openWatch() {
+  watch.open = true; D('watch').hidden = false;
+  renderWatchHead(); startSource(); updateWatchInfo();
+}
+function closeWatch() {
+  watch.open = false; D('watch').hidden = true; stopWatchMedia();
+  if (pv.follow) { pv.follow = false; closePreview(); }
+}
+function renderWatchHead() {
+  D('whead').replaceChildren(
+    ...Object.entries(WATCH_SOURCES).map(([k, label]) => el('button', { class: 'pvkey', 'aria-pressed': String(watch.cfg.source === k),
+      onclick: () => { watch.cfg.source = k; saveWatch(); renderWatchHead(); startSource(); } }, label)),
+    el('span', { class: 'sp' }),
+    watch.cfg.source === 'phone' || watch.cfg.source === 'usb' ? el('button', { class: 'pvkey', onclick: () => { stopWatchMedia(); showWatchSetup(true); } }, 'Change camera') : '',
+    el('button', { class: 'pvkey', onclick: closeWatch }, 'Close'));
+}
+const wbody = (...kids) => D('wbody').replaceChildren(...kids);
+const wset = (...kids) => wbody(el('div', { class: 'wset' }, ...kids));
+
+function streamImg(url, failText) {
+  const img = el('img', { alt: 'Camera', src: url });
+  img.onerror = () => wset(el('b', {}, 'Can\'t see the camera'), el('div', {}, failText),
+    el('div', { class: 'dims' }, url), el('div', { class: 'row', style: 'margin:0' },
+      el('button', { class: 'btn', onclick: () => startSource() }, 'Try again'),
+      watch.cfg.source === 'phone' ? el('button', { class: 'btn', onclick: () => showWatchSetup(true) }, 'Change camera') : ''));
+  wbody(img);
+}
+
+function phoneUrl() {
+  const c = watch.cfg, a = PHONE_APPS[c.app];
+  if (c.app === 'other') return c.url.trim();
+  const ip = c.phoneIp.trim().replace(/^https?:\/\//, '').replace(/[/:].*$/, '');
+  return ip ? `http://${ip}:${a.port}${a.path}` : '';
+}
+
+async function startSource() {
+  stopWatchMedia();
+  const src = watch.cfg.source;
+  D('watch').classList.toggle('compact', src === 'layers');
+  if (src !== 'layers' && pv.follow) { pv.follow = false; closePreview(); }
+  if (src === 'printer') {
+    const st = net.status || {}, ip = net.info?.connection?.ip;
+    if (st.snapshot) {
+      // Still pictures (Snapmaker U1): fetch a new one every second.
+      const img = el('img', { alt: 'Printer camera', style: 'width:100%;display:block' });
+      let alive = true, failed = 0;
+      const next = () => {
+        if (!alive || watch.cfg.source !== 'printer' || !img.isConnected && failed > 0) return;
+        img.src = '/api/camera.jpg?t=' + Date.now();
+      };
+      img.onload = () => { failed = 0; setTimeout(next, 1000); };
+      img.onerror = () => { if (++failed > 3) { alive = false; wset(el('b', {}, 'No picture from the printer camera'), el('div', {}, 'Is the printer on? Try Watch again in a moment.')); } else setTimeout(next, 2000); };
+      wbody(img); next();
+      return;
+    }
+    const url = st.camera || (ip ? `http://${ip}:8080/?action=stream` : '');
+    if (!st.camera) return wset(el('b', {}, 'Your printer has no camera'),
+      el('div', {}, 'The AD5X doesn\'t come with one, and the printer isn\'t reporting a camera stream. If you fit Flashforge\'s camera, it shows up here by itself.'),
+      el('div', {}, 'Meanwhile, use an old phone (Phone) or a webcam on this PC (USB webcam).'),
+      url ? el('button', { class: 'btn', onclick: () => streamImg(url, 'Nothing answered at the usual camera address.') }, 'Try the usual camera address anyway') : '');
+    return streamImg(url, 'The printer reports a camera, but its stream didn\'t load.');
+  }
+  if (src === 'phone') {
+    const url = phoneUrl();
+    if (!url) return showWatchSetup();
+    return streamImg(url, 'Is the camera app open on the phone, and is the phone on the same Wi-Fi as this PC?');
+  }
+  if (src === 'usb') {
+    if (!watch.cfg.camId) return showWatchSetup();
+    try {
+      watch.stream = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: watch.cfg.camId }, width: { ideal: 1280 } } });
+    } catch (e) { return showWatchSetup(true, 'That webcam didn\'t start (' + e.name + '). Is another app using it?'); }
+    const v = el('video', { autoplay: '', muted: '', playsinline: '' });
+    v.muted = true; v.srcObject = watch.stream; wbody(v);
+    return;
+  }
+  // Live layers: the sliced preview, following the layer the printer is on.
+  const sj = net.status?.sentJob || state.sentJob;
+  if (sj && pv.job !== sj.job || sj && !pv.on) { pv.follow = true; await openPreview(sj); D('pv').hidden = true; }
+  updateWatchInfo();
+}
+
+async function showWatchSetup(force, msg = '') {
+  const c = watch.cfg;
+  if (c.source === 'usb') {
+    let cams = [];
+    try {
+      // Ask once so the browser shows real camera names.
+      const tmp = await navigator.mediaDevices.getUserMedia({ video: true }); tmp.getTracks().forEach(t => t.stop());
+      cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+    } catch (e) { return wset(el('b', {}, 'No webcam'), el('div', {}, 'This PC didn\'t give access to a webcam (' + e.name + '). Plug one in, allow the camera, and try again.'), el('button', { class: 'btn', onclick: () => showWatchSetup(true) }, 'Try again')); }
+    if (!cams.length) return wset(el('b', {}, 'No webcam found'), el('div', {}, 'Plug a USB webcam into this PC, then try again.'), el('button', { class: 'btn', onclick: () => showWatchSetup(true) }, 'Try again'));
+    if (cams.length === 1 && !force) { c.camId = cams[0].deviceId; saveWatch(); return startSource(); }
+    const sel = el('select', {}, ...cams.map((d, i) => el('option', { value: d.deviceId }, d.label || `Camera ${i + 1}`)));
+    if (c.camId) sel.value = c.camId;
+    return wset(el('b', {}, 'Which webcam?'), msg ? el('div', { class: 'dims' }, msg) : '', el('label', {}, 'Camera', sel),
+      el('div', { class: 'dims' }, 'Only useful if this PC is next to the printer.'),
+      el('button', { class: 'btn primary', onclick: () => { c.camId = sel.value; saveWatch(); startSource(); } }, 'Show it'));
+  }
+  // Phone
+  const app = el('select', {}, ...Object.entries(PHONE_APPS).map(([k, a]) => el('option', { value: k }, a.label)));
+  app.value = c.app;
+  const ip = el('input', { placeholder: '192.168.1.50', value: c.phoneIp, autocomplete: 'off' });
+  const url = el('input', { placeholder: 'http://192.168.1.50:8080/video', value: c.url, autocomplete: 'off' });
+  const help = el('div', { class: 'dims' });
+  const ipRow = el('label', {}, 'Phone IP address', ip), urlRow = el('label', {}, 'Stream address', url);
+  const sync = () => { help.textContent = PHONE_APPS[app.value].help; ipRow.hidden = app.value === 'other'; urlRow.hidden = app.value !== 'other'; };
+  app.onchange = sync; sync();
+  const go = () => { c.app = app.value; c.phoneIp = ip.value; c.url = url.value; saveWatch(); startSource(); };
+  ip.onkeydown = url.onkeydown = e => { if (e.key === 'Enter') go(); };
+  wset(el('b', {}, 'Use an old phone as the camera'), el('label', {}, 'Camera app', app), help, ipRow, urlRow,
+    el('div', { class: 'dims' }, 'Put the phone on the same Wi-Fi as this PC (your printer\'s network), on a stand facing the bed, plugged into a charger.'),
+    el('button', { class: 'btn primary', onclick: go }, 'Show it'));
+}
+
+function updateWatchInfo() {
+  const st = net.status, box = D('winfo');
+  if (!st?.online) return box.replaceChildren(el('span', { class: 'dims' }, net.configured ? 'Can\'t reach the printer right now.' : 'Connect the printer to see its progress here.'));
+  const pct = st.progress != null ? Math.round(st.progress * (st.progress <= 1 ? 100 : 1)) : null;
+  const busy = !IDLE.includes(st.state);
+  const bar = el('div', { class: 'progress' }, el('i')); bar.firstChild.style.width = (busy ? pct || 0 : 0) + '%';
+  const bits = [el('b', {}, busy ? (BUSY_WORDS[st.state] || st.state) + (pct != null ? ` ${pct}%` : '') : 'Ready, not printing')];
+  if (busy && st.layers) bits.push(el('span', {}, `layer ${st.layer || 0} of ${st.layers}`));
+  if (busy && st.remaining > 0) bits.push(el('span', {}, `about ${fmtTime(st.remaining)} left`));
+  if (st.nozzle != null) bits.push(el('span', { class: 'dims' }, `nozzle ${Math.round(st.nozzle)}° · bed ${Math.round(st.bed || 0)}°`));
+  if (st.file && busy) bits.push(el('span', { class: 'dims' }, st.file));
+  box.replaceChildren(...bits, busy ? bar : '');
+  // Live layers: move the preview to the layer being printed.
+  if (watch.cfg.source === 'layers') {
+    if (!pv.follow && (st.sentJob || state.sentJob) && busy) { startSource(); return; }
+    if (pv.follow && pv.on && pv.data) {
+      if (busy && st.layer) showLayer(Math.min(pv.data.layers - 1, st.layer - 1));
+    } else if (!(net.status?.sentJob || state.sentJob)) {
+      box.append(el('span', { class: 'dims' }, busy ? 'Live layers works for prints sent from this app while it stays open.' : 'Send a print from this app to follow its layers here.'));
+      if (busy && st.thumb) box.prepend(el('img', { src: st.thumb, alt: '', style: 'height:40px;border-radius:6px' }));
+    }
+  }
+}
+D('watchbtn').onclick = () => watch.open ? closeWatch() : openWatch();
+
+// ---------- printer setup dialog ----------
+const pdlg = D('pdlg');
+const pmsg = t => { D('pmsg').textContent = t || ''; D('pmsg').hidden = !t; };
+function fillPrinterForm() {
+  const info = net.info, p = info.printers.find(x => x.id === D('pmodel').value) || info.printers[0];
+  D('pserialrow').hidden = !p.fields.includes('serial');
+  D('pcoderow').hidden = !p.fields.includes('checkCode');
+  D('pportrow').hidden = !p.fields.includes('port');
+  D('pfind').hidden = true;
+  const notes = [p.note, ...(p.problems || [])].filter(Boolean);
+  if (p.custom && p.from) notes.unshift(`Added from ${p.from.app}: ${p.from.machine}, with ${p.from.process}. Beige's goals (layer height, walls, infill) go on top of these settings.`);
+  if (p.tested && !p.problems?.length) notes.unshift(`Tested on a real ${p.label} (${p.tested.date}${p.tested.firmware ? ', firmware ' + p.tested.firmware : ''}). ${p.tested.note || ''}`);
+  D('pnote').textContent = notes.join(' '); D('pnote').hidden = !notes.length;
+  D('phelp').textContent = p.help || '';
+  D('psave').disabled = !p.ready;
+  const cur = String(p.connection?.nozzle || (p.id === info.printer ? info.nozzle : '') || '0.4');
+  D('pnozzle').replaceChildren(...(p.nozzles || ['0.4']).map(n => {
+    const o = el('option', { value: n }, `${n} mm`);
+    if (n === cur) o.selected = true;
+    return o;
+  }));
+  D('pnozzlerow').hidden = (p.nozzles || []).length < 2;
+  D('premove').hidden = !p.custom;
+  const c = p.connection || {};
+  D('pip').value = c.ip || ''; D('pserial').value = c.serial || ''; D('pport').value = c.port || '';
+  D('pcode').value = ''; D('pcode').placeholder = c.hasCheckCode ? 'Saved. Leave blank to keep it' : '8 characters';
+}
+function openPrinter() {
+  pmsg(''); D('pfound').replaceChildren(); D('pjob').replaceChildren();
+  if (!net.server) {
+    pmsg('The app server isn\'t running. Close this page and double-click "Start Beige Slicer.bat" in the ad5x folder.');
+    D('pform').hidden = true; D('psave').hidden = true; pdlg.showModal(); return;
+  }
+  D('pform').hidden = false; D('psave').hidden = false;
+  const info = net.info, c = info.connection;
+  D('pmodel').replaceChildren(...info.printers.map(p => {
+    const o = el('option', { value: p.id }, p.label + (!p.ready ? ' (coming later)' : p.tested ? ' ✓ tested' : p.custom ? ' (yours, untested)' : ''));
+    if (p.id === info.printer) o.selected = true;
+    return o;
+  }));
+  fillPrinterForm();
+  const st = net.status;
+  if (st?.online && !IDLE.includes(st.state)) {
+    const pct = st.progress != null ? Math.round(st.progress * (st.progress <= 1 ? 100 : 1)) : null;
+    const bar = el('div', { class: 'progress' }, el('i')); bar.firstChild.style.width = (pct || 0) + '%';
+    const ctl = a => el('button', { class: 'btn', onclick: async () => { try { await postJSON('/api/control', { action: a }); setTimeout(refreshStatus, 1000); pdlg.close(); } catch (e) { pmsg(e.message); } } },
+      { pause: 'Pause', resume: 'Resume', cancel: 'Cancel print' }[a]);
+    D('pjob').replaceChildren(
+      el('div', { class: 'dims' }, `${BUSY_WORDS[st.state] || st.state}${st.file ? ' · ' + st.file : ''}${pct != null ? ' · ' + pct + '%' : ''}`),
+      bar,
+      el('div', { class: 'row', style: 'justify-content:flex-start;margin-bottom:14px' },
+        ...(st.state === 'pause' ? [ctl('resume')] : st.state === 'printing' ? [ctl('pause')] : []), ctl('cancel')));
+  }
+  pdlg.showModal();
+}
+D('conn').onclick = openPrinter;
+D('pmodel').onchange = fillPrinterForm;
+D('pclose').onclick = () => pdlg.close();
+D('pfind').onclick = async () => {
+  const btn = D('pfind'); btn.disabled = true; btn.textContent = 'Looking…'; pmsg('');
+  try {
+    const { printers } = await postJSON('/api/discover');
+    if (!printers.length && D('pip').value.trim()) { btn.disabled = false; btn.textContent = 'Find my printer on this Wi-Fi'; return lookUp(); }
+    if (!printers.length) {
+      pmsg('No printer answered the search. That often happens when the PC and printer are on different Wi-Fi networks (like an IoT or guest network). Type the IP from the printer screen (Settings, Network) and press Look up.');
+      D('pip').focus();
+    }
+    D('pfound').replaceChildren(...printers.map(p => el('button', { class: 'btn', onclick: () => { D('pip').value = p.ip; if (p.serial) D('pserial').value = p.serial; D('pcode').focus(); } },
+      `${p.name || 'Flashforge printer'} · ${p.ip}${p.serial ? ' · ' + p.serial : ''}`)));
+  } catch (e) { pmsg(e.message); }
+  btn.disabled = false; btn.textContent = 'Find my printer on this Wi-Fi';
+};
+// Ask one IP directly. Works when the search can't cross networks.
+async function lookUp() {
+  const btn = D('plook'), ip = D('pip').value.trim();
+  if (!ip) { pmsg('Type the printer\'s IP address first (printer screen: Settings, Network).'); D('pip').focus(); return; }
+  btn.disabled = true; btn.textContent = 'Looking…'; pmsg('');
+  try {
+    const [p] = (await postJSON('/api/discover', { ip })).printers;
+    D('pip').value = p.ip;
+    if (p.serial) D('pserial').value = p.serial;
+    D('pfound').replaceChildren(el('div', { class: 'dims' }, `Found ${p.name || 'a Flashforge printer'} at ${p.ip}${p.serial ? ' · ' + p.serial : ''}`));
+    if (!p.serial) pmsg('The printer is there but didn\'t give its serial number. Type it in: printer screen, Settings, About (starts with SN).');
+    (p.serial ? D('pcode') : D('pserial')).focus();
+  } catch (e) { pmsg(e.message); }
+  btn.disabled = false; btn.textContent = 'Look up';
+}
+// ---------- add my printer (from an Orca-based slicer's presets)
+const padd = { found: null, opts: null };
+const pickedMachine = () => padd.found?.[+D('paddm').value];
+function fillAddList() {
+  const q = D('paddq').value.trim().toLowerCase();
+  const list = (padd.found || []).map((m, i) => [m, i]).filter(([m]) => !q || m.name.toLowerCase().includes(q) || m.app_label.toLowerCase().includes(q));
+  const groups = {};
+  for (const [m, i] of list) (groups[m.mine ? 'Your saved printers' : m.app_label + (m.untested ? ' (untested)' : '')] ??= []).push([m, i]);
+  D('paddm').replaceChildren(...Object.entries(groups).map(([g, items]) => {
+    const og = el('optgroup', { label: g });
+    og.append(...items.slice(0, 300).map(([m, i]) => el('option', { value: i }, (m.mine ? '★ ' : '') + m.name + (m.mine ? ' · ' + m.app_label : ''))));
+    return og;
+  }));
+  addMachineChanged();
+}
+async function addMachineChanged() {
+  const m = pickedMachine();
+  D('paddp').replaceChildren(); D('paddd').replaceChildren(); D('paddgo').disabled = !m;
+  if (!m) return;
+  D('paddn').value = m.name.replace(/\s*-\s*Copy$/, '');
+  try {
+    padd.opts = await api(`/api/myprinters/options?app=${encodeURIComponent(m.app)}&machine=${encodeURIComponent(m.name)}`);
+  } catch (e) { pmsg(e.message); return; }
+  if (m !== pickedMachine()) return;
+  D('paddp').replaceChildren(...padd.opts.processes.map(p => el('option', { value: p.name }, (p.mine ? '★ ' : '') + p.name)));
+  D('paddd').replaceChildren(...padd.opts.drivers.map(d => {
+    const o = el('option', { value: d.id }, d.label);
+    if (d.id === padd.opts.guess_driver) o.selected = true;
+    return o;
+  }));
+  if (!padd.opts.processes.length) { pmsg('No print settings found for this printer. Open its slicer once with this printer selected.'); D('paddgo').disabled = true; }
+}
+D('paddbtn').onclick = async () => {
+  const show = D('padd').hidden; D('padd').hidden = !show; if (!show) return;
+  pmsg('');
+  if (!padd.found) {
+    D('paddm').replaceChildren(el('option', {}, 'Looking for printers…'));
+    try { padd.found = (await api('/api/myprinters/find')).printers; } catch (e) { pmsg(e.message); return; }
+  }
+  if (!padd.found.length) { pmsg('No Orca-based slicer with printers was found on this PC. Install OrcaSlicer, add your printer there, then try again.'); return; }
+  fillAddList();
+};
+D('paddq').oninput = fillAddList;
+D('paddm').onchange = addMachineChanged;
+D('paddgo').onclick = async () => {
+  const m = pickedMachine(); if (!m) return;
+  const btn = D('paddgo'); btn.disabled = true; pmsg('');
+  try {
+    await postJSON('/api/myprinters/add', { app: m.app, machine: m.name, process: D('paddp').value, driver: D('paddd').value, label: D('paddn').value });
+    await refreshInfo();
+    D('padd').hidden = true;
+    openPrinter();
+    if (padd.pending) { padd.pending(); padd.pending = null; pmsg('Added and filled in. Press Save and connect.'); }
+    else pmsg('Added. Fill in its connection below, then Save and connect.');
+  } catch (e) { pmsg(e.message); }
+  btn.disabled = false;
+};
+D('premove').onclick = async () => {
+  const id = D('pmodel').value;
+  if (!confirm('Remove this printer from Beige Slicer? (Your slicer presets are not touched.)')) return;
+  try { await postJSON('/api/myprinters/remove', { id }); await refreshInfo(); openPrinter(); } catch (e) { pmsg(e.message); }
+};
+
+// ---------- batch: one model, lots of copies, every printer at once
+const batdlg = D('batdlg');
+const batmsg = m => { D('batmsg').textContent = m || ''; D('batmsg').hidden = !m; };
+const batch = { plan: null };
+const batchReady = p => p.ready && !(p.problems || []).length && (p.driver === 'none' || p.connection?.ip);
+function openBatch(fresh) {
+  D('batnew')?.remove();
+  if (fresh !== true && batch.plan && batch.results) {
+    batmsg(''); showBatchResults();
+    D('batclose').before(newBatchBtn());
+    batdlg.showModal(); return;
+  }
+  batmsg(''); batch.plan = null; batch.results = null; delete D('batgo').dataset.again;
+  D('batplan').replaceChildren(); D('batform').hidden = false;
+  D('batgo').textContent = 'Plan it'; D('batgo').disabled = false;
+  const ps = net.info.printers.filter(batchReady);
+  D('batprinters').replaceChildren(...ps.map(p => el('label', { style: 'display:flex;gap:8px;align-items:center;font-weight:500' },
+    el('input', { type: 'checkbox', value: p.id, checked: true, style: 'width:auto' }),
+    `${p.label} · ${p.connection?.nozzle || '0.4'} mm${p.driver === 'none' ? ' · saves the file only' : ''}`)));
+  const missing = net.info.printers.filter(p => p.ready && !batchReady(p)).map(p => p.label);
+  D('batnote').textContent = `Uses your current settings: ${GOALS[state.goal].label}, ${SLOTS[state.slot].mat}. Each printer gets its own nozzle and profile, and the copies are split so they all finish about the same time.` +
+    (missing.length ? ` Not set up yet: ${missing.join(', ')} (add the IP in the printer button to include them).` : '');
+  if (!ps.length) batmsg('No printers are set up yet. Use the printer button to add their IP addresses first.');
+  D('batgo').disabled = !ps.length;
+  if (!batdlg.open) batdlg.showModal();
+}
+async function planBatch() {
+  const picked = [...D('batprinters').querySelectorAll('input:checked')].map(i => i.value);
+  const total = Math.max(1, Math.min(500, Math.round(+D('batcount').value || 1)));
+  if (!picked.length) { batmsg('Tick at least one printer.'); return; }
+  batmsg(''); D('batgo').disabled = true; D('batgo').textContent = 'Slicing…';
+  D('batplan').replaceChildren(el('p', { class: 'note' }, `Slicing ${total} for ${picked.length} printer${picked.length > 1 ? 's' : ''}. Each one slices with its own profile, so this takes a minute.`));
+  try {
+    const s = { ...settings(), batch_total: total, batch_printers: picked, layer_04: GOALS[state.goal].layer04 };
+    const headers = { 'Content-Type': 'application/octet-stream', 'X-Settings': b64(JSON.stringify(s)) };
+    const thumb = thumbPNG(); if (thumb) headers['X-Thumb'] = thumb;
+    batch.plan = await api('/api/batch/plan?name=' + encodeURIComponent(state.name || 'model.stl'), { method: 'POST', headers, body: toSTL(current.g) });
+    showBatchPlan();
+  } catch (e) { batmsg(e.message); D('batplan').replaceChildren(); D('batgo').textContent = 'Plan it'; D('batgo').disabled = false; }
+}
+function showBatchPlan() {
+  const r = batch.plan, plates = r.printers.filter(p => p.count > 0);
+  D('batform').hidden = true;
+  const kids = [];
+  const placed = plates.reduce((a, p) => a + p.count, 0);
+  kids.push(el('dl', { class: 'summary' },
+    el('dt', {}, 'Copies'), el('dd', {}, `${placed} of ${r.total}`),
+    el('dt', {}, 'All done in'), el('dd', {}, plates.length ? '~' + fmtTime(r.finish) + ' (warm-up included)' : '-'),
+    el('dt', {}, 'Filament'), el('dd', {}, plates.reduce((a, p) => a + (p.grams || 0), 0).toFixed(0) + ' g')));
+  if (r.left > 0) kids.push(el('p', { class: 'msg' }, `${r.left} didn't fit on the beds. Start these, then run a batch for the rest.`));
+  for (const sk of r.skipped || []) kids.push(el('p', { class: 'note' }, `${sk.label}: skipped, ${sk.why}.`));
+  const grid = el('div', { style: 'display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin-top:12px' });
+  for (const p of plates) {
+    grid.append(el('div', { style: 'border:2px solid var(--ink);padding:10px' },
+      el('div', { style: 'font-weight:900' }, `${p.label} · ${p.count}×`),
+      p.preview ? el('img', { src: 'data:image/png;base64,' + p.preview, style: 'width:100%;display:block;margin:6px 0' }) : '',
+      el('div', { class: 'note' }, `~${fmtTime(p.time)} · ${(p.grams || 0).toFixed(0)} g · ${p.nozzle} mm, ${p.layer} mm layers`),
+      p.slot ? el('div', { class: 'note' }, `Slot ${p.slot.slot}: ${p.slot.material}${p.slot.matched ? '' : ' (no matching filament loaded, check it)'}`) : '',
+      p.learned ? '' : el('div', { class: 'note' }, 'Time from the slicer. It gets sharper after a few prints on this printer.'),
+      ...(p.notes || []).map(n => el('div', { class: 'note' }, n))));
+  }
+  kids.push(grid);
+  if (plates.length) kids.push(el('label', { style: 'display:flex;gap:8px;align-items:center;margin-top:12px;font-weight:700' },
+    el('input', { type: 'checkbox', id: 'batclear', style: 'width:auto' }), 'All these beds are clear'));
+  D('batplan').replaceChildren(...kids);
+  D('batgo').textContent = plates.length > 1 ? `Start all ${plates.length}` : 'Start it';
+  D('batgo').disabled = !plates.length;
+}
+async function sendBatch() {
+  if (!D('batclear')?.checked) { batmsg('Tick "All these beds are clear" first.'); return; }
+  batch.results = {};
+  await resend(batch.plan.printers.filter(p => p.count > 0).map(p => p.job));
+}
+// Send (or send again) already-sliced plates. Nothing is sliced again.
+async function resend(jobs) {
+  batmsg(''); D('batgo').disabled = true;
+  for (const j of jobs) batch.results[j] = { sending: true };
+  showBatchResults();
+  try {
+    const r = await postJSON('/api/batch/send', { jobs });
+    for (const x of r.results) batch.results[x.job] = x;
+  } catch (e) {
+    for (const j of jobs) batch.results[j] = { ok: false, error: e.message };
+  }
+  showBatchResults();
+  setTimeout(refreshStatus, 1500);
+}
+function showBatchResults() {
+  const plates = batch.plan.printers.filter(p => p.count > 0);
+  const res = p => batch.results[p.job] || {};
+  const ok = plates.filter(p => res(p).ok).length;
+  D('batform').hidden = true;
+  const again = p => {
+    if (!confirm(`Is the ${p.label} bed clear?`)) return;
+    resend([p.job]);
+  };
+  D('batplan').replaceChildren(
+    el('p', { style: 'font-weight:900;font-size:18px' }, ok === plates.length ? `All ${ok} printing.` : `${ok} of ${plates.length} printing.`),
+    ...plates.map(p => {
+      const r = res(p);
+      return el('div', { class: 'row', style: 'justify-content:space-between;gap:8px;border-top:2px solid var(--ink);padding:8px 0;margin:0' },
+        el('div', {}, el('div', { style: 'font-weight:900' }, `${p.label} · ${p.count}×`),
+          el('div', { class: r.ok || r.sending ? 'note' : 'msg', style: 'margin:0' },
+            r.sending ? 'Sending…' : r.ok ? (r.message || 'Started') : (r.error || 'Not sent'))),
+        r.sending ? '' : el('button', { class: 'btn' + (r.ok ? '' : ' primary'), onclick: () => again(p) }, r.ok ? 'Print again' : 'Try again'));
+    }),
+    el('p', { class: 'note' }, 'These use the files already sliced, so they send straight away. They\'re kept until Beige Slicer closes.'));
+  D('batgo').disabled = Object.values(batch.results).some(r => r.sending);
+  D('batgo').textContent = 'Print the whole batch again';
+  D('batgo').dataset.again = '1';
+}
+function newBatchBtn() {
+  return el('button', { class: 'btn', id: 'batnew', onclick: () => { batch.plan = null; batch.results = null; delete D('batgo').dataset.again; openBatch(true); } }, 'New batch');
+}
+D('batchbtn').onclick = openBatch;
+D('batclose').onclick = () => batdlg.close();
+D('batgo').onclick = () => {
+  if (D('batgo').dataset.again) {
+    if (!confirm('Print the whole batch again? Check every bed is clear.')) return;
+    return resend(batch.plan.printers.filter(p => p.count > 0).map(p => p.job));
+  }
+  return batch.plan ? sendBatch() : planBatch();
+};
+
+// ---------- find every printer on the network (Flashforge, Klipper, Creality)
+D('pscan').onclick = async () => {
+  const btn = D('pscan'); btn.disabled = true; btn.textContent = 'Looking on your network…'; pmsg('');
+  try {
+    const { printers } = await postJSON('/api/scan');
+    if (!printers.length) {
+      D('pscanned').replaceChildren(el('p', { class: 'note' }, 'No printers answered. Check they\'re switched on and on the same network as this PC, or type an IP below.'));
+    } else {
+      D('pscanned').replaceChildren(...printers.map(f => el('div', { class: 'row', style: 'justify-content:space-between;gap:8px;border-top:2px solid var(--ink);padding:8px 0;margin:0' },
+        el('div', {}, el('div', { style: 'font-weight:900' }, f.name), el('div', { class: 'note', style: 'margin:0' },
+          f.ip + (f.setup ? ' · set up as ' + (net.info.printers.find(p => p.id === f.setup)?.label || f.setup) : f.label ? ' · works with Beige (' + f.label + ')' : ' · add it with Add my printer'))),
+        f.setup ? el('span', { class: 'note', style: 'margin:0' }, '\u2713') : el('button', { class: 'btn', type: 'button', onclick: () => useFound(f) }, 'Use this'))));
+    }
+  } catch (e) { pmsg(e.message); }
+  btn.disabled = false; btn.textContent = 'Find printers on my network';
+};
+function useFound(f) {
+  const fill = () => {
+    D('pip').value = f.ip;
+    if (f.serial) D('pserial').value = f.serial;
+    if (f.port) D('pport').value = f.port;
+  };
+  if (f.printer && net.info.printers.some(p => p.id === f.printer)) {
+    D('pmodel').value = f.printer; fillPrinterForm(); fill();
+    pmsg(f.driver === 'flashforge' ? 'Filled in. Add the check code from the printer\'s network screen, then Save and connect.' : 'Filled in. Press Save and connect.');
+    return;
+  }
+  // Not one of the built-in printers: add it from the person's slicer, then fill this in.
+  padd.pending = fill;
+  if (D('padd').hidden) D('paddbtn').click();
+  D('paddq').value = (f.name || '').replace(/^(Creality|Flashforge)\s+/i, '').split(/\s+/)[0];
+  setTimeout(() => { if (padd.found) fillAddList(); }, 0);
+  pmsg(`Pick ${f.name} below, then Add it. The IP (${f.ip}) is filled in for you after.`);
+}
+
+D('plook').onclick = lookUp;
+D('pip').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); lookUp(); } };
+D('psave').onclick = async () => {
+  const btn = D('psave'); btn.disabled = true; pmsg('');
+  try {
+    await postJSON('/api/config', { printer: D('pmodel').value, nozzle: D('pnozzle').value, ip: D('pip').value, serial: D('pserial').value, checkCode: D('pcode').value, port: D('pport').value });
+    await refreshInfo();
+    state.lastSlice = null; rebuild(); render(); refreshCoin();
+    if (net.status?.online) pdlg.close();
+    else pmsg(net.status?.error || 'Saved, but the printer didn\'t answer. Check the IP address.');
+  } catch (e) { pmsg(e.message); }
+  btn.disabled = false;
+};
+
+render();
+refreshInfo();
+window.__app = { state, sample, fixAll, loadFile, getIssues: () => state.base ? getIssues() : [], geometry: () => current && current.g, supportPlan: () => supportPlan() };
+document.getElementById('boot')?.remove();
+</script>
+</body>
+</html>

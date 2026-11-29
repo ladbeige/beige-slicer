@@ -1,0 +1,269 @@
+{
+  "ad5x": {
+    "label": "Flashforge AD5X",
+    "ready": true,
+    "bed": [
+      220,
+      220,
+      220
+    ],
+    "slots": 4,
+    "slicer": {
+      "app_data": "Orca-Flashforge",
+      "vendor": "Flashforge",
+      "exe": [
+        "C:/Program Files/Flashforge/Orca-Flashforge/orca-flashforge.exe",
+        "C:/Program Files/Orca-Flashforge/orca-flashforge.exe"
+      ],
+      "machine": "Flashforge AD5X 0.4 nozzle",
+      "process": "0.20mm Standard @FF AD5X",
+      "filaments": {
+        "PLA": "Flashforge PLA Basic @FF AD5X",
+        "PLA-HS": "Flashforge HS PLA @FF AD5X",
+        "SILK": "Flashforge PLA Silk @FF AD5X",
+        "MATTE": "Flashforge PLA Matte @FF AD5X",
+        "PETG": "Flashforge HS PETG @FF AD5X",
+        "TPU": "Flashforge TPU 95A @FF AD5X",
+        "ABS": "Flashforge ABS Basic @FF AD5X",
+        "ASA": "Flashforge ASA Basic @FF AD5X"
+      },
+      "bed_temps": {
+        "PLA": 55,
+        "PLA-HS": 55,
+        "SILK": 55,
+        "MATTE": 55,
+        "PETG": 75,
+        "TPU": 45,
+        "ABS": 100,
+        "ASA": 100
+      },
+      "fans": {
+        "PLA": {
+          "fan_min_speed": 40,
+          "fan_max_speed": 80,
+          "fan_cooling_layer_time": 20,
+          "additional_cooling_fan_speed": 0,
+          "close_fan_the_first_x_layers": 3,
+          "full_fan_speed_layer": 6
+        },
+        "PLA-HS": {
+          "fan_min_speed": 40,
+          "fan_max_speed": 80,
+          "fan_cooling_layer_time": 20,
+          "additional_cooling_fan_speed": 0,
+          "close_fan_the_first_x_layers": 3,
+          "full_fan_speed_layer": 6
+        },
+        "SILK": {
+          "fan_min_speed": 40,
+          "fan_max_speed": 80,
+          "fan_cooling_layer_time": 20,
+          "additional_cooling_fan_speed": 0,
+          "close_fan_the_first_x_layers": 3,
+          "full_fan_speed_layer": 6
+        },
+        "MATTE": {
+          "fan_min_speed": 40,
+          "fan_max_speed": 80,
+          "fan_cooling_layer_time": 20,
+          "additional_cooling_fan_speed": 0,
+          "close_fan_the_first_x_layers": 3,
+          "full_fan_speed_layer": 6
+        }
+      },
+      "nozzles": {
+        "0.4": {
+          "machine": "Flashforge AD5X 0.4 nozzle",
+          "process": "0.20mm Standard @FF AD5X"
+        },
+        "0.6": {
+          "machine": "Flashforge AD5X 0.6 nozzle",
+          "process": "0.30mm Standard @FF AD5X 0.6 nozzle"
+        },
+        "0.8": {
+          "machine": "Flashforge AD5X 0.8 nozzle",
+          "process": "0.40mm Standard @FF AD5X 0.8 nozzle"
+        }
+      },
+      "_lift_note": "2026-11-29: AD5X corners lifted. Fans off for 3 layers then ramp to layer 6, max 80%, side fan off for PLA, bed 55, gentler corners. Jerk/square-corner left at Flashforge's default: unverified that the AD5X firmware accepts SQUARE_CORNER_VELOCITY.",
+      "process_overrides": {
+        "default_acceleration": 6000,
+        "outer_wall_acceleration": 3000,
+        "inner_wall_acceleration": 4000,
+        "top_surface_acceleration": 2000,
+        "internal_solid_infill_acceleration": 5000
+      },
+      "start_gcode_replace": {
+        "G1 X50 Y-1 Z0.25 F9000\nG1 X70 E3 F900\nG1 X200 E10 F1800\nG0 Y-1.4\nG1 X130 E5 F1800": "; Beige Slicer: bigger purge along the front edge (about 40 mm of filament, stock is 18)\nM109 S[nozzle_temperature_initial_layer] ; make sure it's at printing heat\nG1 X50 Y-1 Z0.3 F9000\nG1 E6 F300 ; push out what oozed, so the line starts full\nG1 X90 E12 F1000 ; thick start\nG1 X200 E16 F1500\nG0 Y-1.5\nG1 X140 E6 F1800\nG1 X120 F9000 ; wipe off the nozzle"
+      }
+    },
+    "connection": {
+      "driver": "flashforge",
+      "fields": [
+        "ip",
+        "serial",
+        "checkCode"
+      ],
+      "help": "Serial number: printer Settings, About. Check code: the printer's network screen (where LAN-only mode is), 8 characters."
+    },
+    "start_options": {
+      "quick_mesh": true,
+      "mesh_limits": [
+        15,
+        205
+      ],
+      "park_end": "G1 X110 Y200 F6000"
+    },
+    "prep_guess": {
+      "_note": "Starting guesses in seconds. Replaced by real times once prints are tracked.",
+      "base": 30,
+      "bed_heat_per_c": 2.0,
+      "nozzle_heat": 45,
+      "bed": {
+        "quick": 75,
+        "normal": 240,
+        "off": 0
+      },
+      "flow": 120
+    },
+    "tested": {
+      "date": "2026-11-29",
+      "firmware": "3.1.8",
+      "note": "Slices, sends and prints over Wi-Fi with the IFS slots. Corner-lift and purge fixes added the same day, still to confirm on a bigger part."
+    }
+  },
+  "u1": {
+    "label": "Snapmaker U1",
+    "ready": true,
+    "bed": [
+      270,
+      270,
+      270
+    ],
+    "slots": 4,
+    "slicer": {
+      "app_data": "Snapmaker_Orca",
+      "vendor": "Snapmaker",
+      "exe": [
+        "C:/Program Files/OrcaSlicer/orca-slicer.exe"
+      ],
+      "machine": "Snapmaker U1 (0.4 nozzle)",
+      "process": "0.20 Standard @Snapmaker U1 (0.4 nozzle)",
+      "filaments": {
+        "PLA": "Generic PLA",
+        "PLA-HS": "Generic PLA High Speed",
+        "SILK": "Generic PLA Silk",
+        "PETG": "Generic PETG",
+        "TPU": "Generic TPU",
+        "ABS": "Generic ABS",
+        "ASA": "Generic ASA @U1 0.4 nozzle"
+      },
+      "nozzles": {
+        "0.4": {
+          "machine": "Snapmaker U1 (0.4 nozzle)",
+          "process": "0.20 Standard @Snapmaker U1 (0.4 nozzle)",
+          "filaments": {
+            "ASA": "Generic ASA @U1 0.4 nozzle"
+          }
+        },
+        "0.6": {
+          "machine": "Snapmaker U1 (0.6 nozzle)",
+          "process": "0.30 Standard @Snapmaker U1 (0.6 nozzle)",
+          "filaments": {
+            "ASA": "Generic ASA @U1 0.6 nozzle"
+          }
+        },
+        "0.8": {
+          "machine": "Snapmaker U1 (0.8 nozzle)",
+          "process": "0.40 Standard @Snapmaker U1 (0.8 nozzle)",
+          "filaments": {
+            "ASA": "Generic ASA @U1 0.8 nozzle"
+          }
+        }
+      },
+      "start_gcode_replace": {
+        "{if filament_is_high_temperature[0]}": "{if false}"
+      },
+      "bed_temps": {
+        "PLA": 60,
+        "PLA-HS": 60,
+        "SILK": 60,
+        "MATTE": 60,
+        "PETG": 70,
+        "TPU": 45,
+        "ABS": 100,
+        "ASA": 100
+      },
+      "_note": "Sliced with plain OrcaSlicer using Snapmaker's U1 profiles: Snapmaker Orca's command line crashes (0xC0000005). One Snapmaker-only start-code variable is swapped out (it only picks the cooling mode for PLA)."
+    },
+    "connection": {
+      "driver": "moonraker",
+      "fields": [
+        "ip",
+        "port"
+      ],
+      "default_port": 80,
+      "help": "The printer's IP address from its network screen. Port 80 (leave blank)."
+    },
+    "tested": {
+      "date": "2026-11-29",
+      "note": "Clean print from Discord (cardboard corner, corner ears), all four toolheads slice."
+    }
+  },
+  "k1c": {
+    "label": "Creality K1C",
+    "ready": true,
+    "bed": [
+      220,
+      220,
+      250
+    ],
+    "slots": 1,
+    "slicer": {
+      "app_data": "OrcaSlicer",
+      "vendor": "Creality",
+      "exe": [
+        "C:/Program Files/OrcaSlicer/orca-slicer.exe"
+      ],
+      "machine": "Creality K1C 0.4 nozzle",
+      "process": "0.20mm Standard @Creality K1C",
+      "nozzles": {
+        "0.4": {
+          "machine": "Creality K1C 0.4 nozzle",
+          "process": "0.20mm Standard @Creality K1C"
+        },
+        "0.6": {
+          "machine": "Creality K1C 0.6 nozzle",
+          "process": "0.30mm Standard @Creality K1C"
+        },
+        "0.8": {
+          "machine": "Creality K1C 0.8 nozzle",
+          "process": "0.40mm Standard @Creality K1C"
+        }
+      },
+      "filaments": {
+        "PLA": "Creality Generic PLA @K1-all",
+        "PLA-HS": "Creality Generic PLA High Speed @K1-all",
+        "SILK": "Creality Generic PLA Silk @K1-all",
+        "MATTE": "Creality Generic PLA Matte @K1-all",
+        "PETG": "Creality Generic PETG @K1-all",
+        "ABS": "Creality Generic ABS @K1-all",
+        "ASA": "Creality Generic ASA @K1-all",
+        "TPU": "Creality Generic TPU @K1-all"
+      }
+    },
+    "connection": {
+      "driver": "creality_k1",
+      "fields": [
+        "ip"
+      ],
+      "help": "The printer's IP address: on the printer, Settings, Network. Stock firmware, no root needed."
+    },
+    "tested": {
+      "date": "2026-11-29",
+      "firmware": "1.3.5.22",
+      "nozzle": "0.6",
+      "note": "Upload and start over the network on stock firmware. Thicker tops and a flow limit added after a gappy first print."
+    }
+  }
+}
