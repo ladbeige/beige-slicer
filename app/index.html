@@ -178,6 +178,8 @@ h3 { font: 900 26px/1.05 var(--font); letter-spacing: -0.035em; }
 /* dialogs */
 .form { display: grid; gap: 12px; }
 [hidden] { display: none !important; }
+.printon { display: grid; gap: 5px; font-size: 13px; font-weight: 700; margin-bottom: 10px; }
+.printon select { font: 500 14px var(--mono); padding: 9px 10px; border: 2px solid var(--ink); border-radius: 0; background: var(--stock); color: var(--ink); }
 .fleetrow { border-top: 2px solid var(--ink); padding: 8px 0; }
 .fleetrow:last-child { border-bottom: 2px solid var(--ink); margin-bottom: 14px; }
 .fleetrow .progress { margin: 6px 0; }
@@ -388,6 +390,7 @@ setTimeout(() => { const b = document.getElementById('boot'); if (!b) return;
     </section>
 
     <section>
+      <label class="printon" id="printonrow" hidden>Print on <select id="printon"></select></label>
       <dl class="summary" id="summary"></dl>
       <button class="btn primary print" id="print" disabled>Load a model first</button>
       <button class="btn" id="batchbtn" hidden style="width:100%;margin-top:8px">Batch: print lots across your printers</button>
@@ -1781,12 +1784,25 @@ function setConn(dot, text) {
   document.getElementById('connstate').textContent = text;
 }
 
+// "Print on": switch printer in one click. Each printer keeps its own
+// connection, so nothing needs typing again.
+function fillPrintOn() {
+  const ps = (net.info?.printers || []).filter(p => p.ready && !(p.problems || []).length && (p.driver === 'none' || p.connection?.ip));
+  D('printonrow').hidden = ps.length < 2;
+  D('printon').replaceChildren(...ps.map(p => {
+    const o = el('option', { value: p.id }, `${p.label} · ${p.connection?.nozzle || '0.4'} mm`);
+    if (p.id === net.info.printer) o.selected = true;
+    return o;
+  }));
+}
+
 async function refreshInfo() {
   try {
     const before = NOZ();
     net.info = await api('/api/info');
     net.server = true;
     if (NOZ() !== before) { state.lastSlice = null; rebuild(); render(); refreshCoin(); }
+    fillPrintOn();
     const p = net.info.printers.find(x => x.id === net.info.printer);
     document.getElementById('connname').textContent = p ? p.label.replace('Flashforge ', '') : 'Printer';
     const c = net.info.connection;
@@ -2551,6 +2567,17 @@ function useFound(f) {
   setTimeout(() => { if (padd.found) fillAddList(); }, 0);
   pmsg(`Pick ${f.name} below, then Add it. The IP (${f.ip}) is filled in for you after.`);
 }
+
+D('printon').onchange = async () => {
+  const sel = D('printon'); sel.disabled = true;
+  try {
+    await postJSON('/api/config', { printer: sel.value });
+    await refreshInfo();
+    state.lastSlice = null; rebuild(); render(); refreshCoin();
+    refreshStatus();
+  } catch (e) { showMsg(e.message); }
+  sel.disabled = false;
+};
 
 D('plook').onclick = lookUp;
 D('pip').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); lookUp(); } };
