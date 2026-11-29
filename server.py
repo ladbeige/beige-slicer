@@ -204,6 +204,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.end_headers()
                 self.wfile.write(img)
                 return
+            if p == "/api/fleet":
+                return self._fleet()
             if p == "/api/status":
                 return self._status()
             if p == "/api/myprinters/find":
@@ -268,6 +270,21 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(st)
         except connect.PrinterError as e:
             return self._json({"online": False, "error": str(e)})
+
+    def _fleet(self):
+        """Every set-up printer's status at once, for the printer dialog."""
+        def one(item):
+            pid, pdef, pc = item
+            row = {"printer": pid, "label": pdef["label"], "driver": pdef["connection"]["driver"]}
+            if row["driver"] == "none":
+                return {**row, "online": False, "state": "no connection"}
+            try:
+                st = connect.connect(pdef, pc).status()
+                return {**row, **{k: st.get(k) for k in ("online", "state", "progress", "file", "nozzle", "bed")}}
+            except Exception as e:
+                return {**row, "online": False, "error": str(e)}
+        with ThreadPoolExecutor(8) as ex:
+            return self._json({"printers": list(ex.map(one, configured_printers()))})
 
     def _download(self, job_id):
         job = JOBS.get(job_id)
@@ -662,6 +679,8 @@ class Handler(BaseHTTPRequestHandler):
         if body.get("action") not in ("pause", "resume", "cancel"):
             raise ValueError("Unknown action.")
         pid, pdef, cfg = current_printer()
+        if body.get("printer") in PRINTERS:   # any set-up printer, not just the selected one
+            pid, pdef, cfg = body["printer"], PRINTERS[body["printer"]], printer_cfg(load_config(), body["printer"])
         return self._json(connect.connect(pdef, cfg).control(body["action"]))
 
 

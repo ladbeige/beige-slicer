@@ -177,6 +177,10 @@ h3 { font: 900 26px/1.05 var(--font); letter-spacing: -0.035em; }
 
 /* dialogs */
 .form { display: grid; gap: 12px; }
+[hidden] { display: none !important; }
+.fleetrow { border-top: 2px solid var(--ink); padding: 8px 0; }
+.fleetrow:last-child { border-bottom: 2px solid var(--ink); margin-bottom: 14px; }
+.fleetrow .progress { margin: 6px 0; }
 .form label { display: grid; gap: 5px; font-size: 13px; font-weight: 700; }
 .form input, .form select, .wset input, .wset select { font: 500 14px var(--mono); padding: 9px 10px; border: 2px solid var(--ink); border-radius: 0; background: var(--stock); color: var(--ink); }
 .form input::placeholder, .wset input::placeholder { color: var(--muted); }
@@ -455,18 +459,20 @@ setTimeout(() => { const b = document.getElementById('boot'); if (!b) return;
 </dialog>
 
 <dialog id="pdlg">
-  <h3 style="margin-top:0">Printer</h3>
+  <h3 style="margin-top:0">Printers</h3>
   <p class="msg" id="pmsg" hidden></p>
+  <div id="pfleet"></div>
   <div id="pjob"></div>
   <div class="form" id="pform">
-    <button class="btn primary" id="pscan" type="button">Find printers on my network</button>
-    <div id="pscanned"></div>
+    <div id="pscantop"></div>
     <label>Printer <select id="pmodel"></select></label>
     <label id="pnozzlerow">Nozzle <select id="pnozzle"></select></label>
-    <div class="row" style="gap:8px;margin:0">
+    <div class="row" style="gap:8px;margin:0;flex-wrap:wrap" id="ptools">
+      <button class="btn" id="pscan" type="button">Find printers on my network</button>
       <button class="btn" id="paddbtn" type="button">Add my printer</button>
       <button class="btn" id="premove" type="button" hidden>Remove this printer</button>
     </div>
+    <div id="pscanned"></div>
     <div class="form" id="padd" hidden style="border:2px solid var(--ink);padding:12px">
       <p class="note" style="margin:0">Uses a printer and settings from an Orca-based slicer on this PC (OrcaSlicer, Orca-Flashforge, Snapmaker Orca, Bambu Studio). Your own saved presets are marked ★ and come first. Not in the list? Open that slicer, add your printer there, save, then come back.</p>
       <label>Search <input id="paddq" placeholder="e.g. Kobra, Voron, K1" autocomplete="off"></label>
@@ -2229,8 +2235,43 @@ function fillPrinterForm() {
   D('pip').value = c.ip || ''; D('pserial').value = c.serial || ''; D('pport').value = c.port || '';
   D('pcode').value = ''; D('pcode').placeholder = c.hasCheckCode ? 'Saved. Leave blank to keep it' : '8 characters';
 }
+// Every set-up printer at the top, with its own pause / resume / cancel.
+let fleetTimer = null;
+async function refreshFleet() {
+  if (!pdlg.open) { clearInterval(fleetTimer); fleetTimer = null; return; }
+  let rows;
+  try { rows = (await api('/api/fleet')).printers; } catch { return; }
+  const ctl = (pid, a) => el('button', { class: 'btn', type: 'button', onclick: async () => {
+    if (a === 'cancel' && !confirm('Cancel this print?')) return;
+    try { await postJSON('/api/control', { action: a, printer: pid }); setTimeout(refreshFleet, 1200); setTimeout(refreshStatus, 1200); } catch (e) { pmsg(e.message); } } },
+    { pause: 'Pause', resume: 'Resume', cancel: 'Cancel print' }[a]);
+  D('pfleet').replaceChildren(...rows.map(r => {
+    const state = String(r.state || '').toLowerCase();
+    const busy = r.online && state && !IDLE.includes(state) && state !== 'idle' && state !== 'stopped' && state !== 'finished';
+    const paused = state.startsWith('pause');
+    const pct = r.progress != null ? Math.round(r.progress * (r.progress <= 1 ? 100 : 1)) : null;
+    const words = !r.online ? (r.state === 'no connection' ? 'saves the file only' : 'not answering') : busy ? (BUSY_WORDS[state] || state) : 'ready';
+    const kids = [el('div', { class: 'row', style: 'justify-content:space-between;margin:0' },
+      el('b', {}, r.label), el('span', { class: 'note', style: 'margin:0' }, words + (busy && pct != null ? ` · ${pct}%` : '')))];
+    if (busy) {
+      if (r.file) kids.push(el('div', { class: 'note', style: 'margin:0' }, r.file));
+      const bar = el('div', { class: 'progress' }, el('i')); bar.firstChild.style.width = (pct || 0) + '%';
+      kids.push(bar, el('div', { class: 'row', style: 'justify-content:flex-start;gap:8px;margin:0' },
+        paused ? ctl(r.printer, 'resume') : ctl(r.printer, 'pause'), ctl(r.printer, 'cancel')));
+    }
+    return el('div', { class: 'fleetrow' }, ...kids);
+  }));
+  // Nothing set up yet: finding printers is the first thing to do.
+  const first = !rows.length;
+  D('pscan').classList.toggle('primary', first);
+  if (first && D('pscan').parentElement !== D('pscantop')) D('pscantop').append(D('pscan'));
+  if (!first && D('pscan').parentElement !== D('ptools')) D('ptools').prepend(D('pscan'));
+}
 function openPrinter() {
   pmsg(''); D('pfound').replaceChildren(); D('pjob').replaceChildren();
+  D('pscanned').replaceChildren(); D('padd').hidden = true;
+  if (!fleetTimer) fleetTimer = setInterval(refreshFleet, 5000);
+  setTimeout(refreshFleet, 0);
   if (!net.server) {
     pmsg('The app server isn\'t running. Close this page and open Beige Slicer from the Start menu (or double-click Start Beige Slicer.vbs).');
     D('pform').hidden = true; D('psave').hidden = true; pdlg.showModal(); return;
@@ -2243,8 +2284,8 @@ function openPrinter() {
     return o;
   }));
   fillPrinterForm();
-  const st = net.status;
-  if (st?.online && !IDLE.includes(st.state)) {
+  const st = null;
+  if (st) {
     const pct = st.progress != null ? Math.round(st.progress * (st.progress <= 1 ? 100 : 1)) : null;
     const bar = el('div', { class: 'progress' }, el('i')); bar.firstChild.style.width = (pct || 0) + '%';
     const ctl = a => el('button', { class: 'btn', onclick: async () => { try { await postJSON('/api/control', { action: a }); setTimeout(refreshStatus, 1000); pdlg.close(); } catch (e) { pmsg(e.message); } } },
