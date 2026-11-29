@@ -337,6 +337,13 @@ class Handler(BaseHTTPRequestHandler):
             m = re.fullmatch(r"/api/job/([0-9a-f]{12})/send", p)
             if m:
                 return self._send(m.group(1))
+            if p == "/api/webrtc":
+                body = self._json_body()
+                pid, pdef, cfg = current_printer()
+                printer = connect.connect(pdef, cfg)
+                if not hasattr(printer, "webrtc"):
+                    raise ValueError("This printer has no live camera.")
+                return self._json({"answer": printer.webrtc(body["offer"])})
             if p == "/api/clear":
                 return self._clear()
             if p == "/api/control":

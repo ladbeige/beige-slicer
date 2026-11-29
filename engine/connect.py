@@ -9,6 +9,7 @@ creality_k1: Creality K1 / K1C / K1 Max stock firmware (WebSocket on 9999, HTTP 
 import base64
 import http.client
 import json
+import re
 import socket
 import time
 import urllib.error
@@ -487,7 +488,25 @@ class CrealityK1:
         return {"online": True, "name": st.get("hostname") or "Creality K1",
                 "state": state, "progress": num(st.get("printProgress")), "file": file,
                 "nozzle": num(st.get("nozzleTemp")), "bed": num(st.get("bedTemp0")),
-                "slots": [], "hasStation": False}
+                "slots": [], "hasStation": False,
+                # The K1's camera is live WebRTC; the app talks to it through /api/webrtc.
+                "webrtc": True}
+
+    def webrtc(self, offer_b64):
+        """Pass the browser's WebRTC offer to the camera, return its answer. Creality's
+        format: base64 of {"type": "offer", "sdp": ...} both ways."""
+        # Browsers hide this PC's address behind a random ".local" name, which the
+        # printer can't look up; put the real address (the one facing the printer) back.
+        offer = json.loads(base64.b64decode(offer_b64))
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect((self.ip, 8000))
+            mine = s.getsockname()[0]
+        offer["sdp"] = re.sub(r"[0-9a-fA-F-]{36}\.local", mine, offer["sdp"])
+        offer_b64 = base64.b64encode(json.dumps(offer).encode()).decode()
+        req = urllib.request.Request(f"http://{self.ip}:8000/call/webrtc_local", data=offer_b64.encode(),
+                                     headers={"Content-Type": "plain/text"}, method="POST")
+        with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+            return r.read().decode().strip()
 
     def send(self, gcode_path, filename, start=True, slot=None, level=True, flow=False):
         with open(gcode_path, "rb") as f:

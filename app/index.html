@@ -2142,6 +2142,7 @@ const saveWatch = () => { try { localStorage.setItem('beige-watch', JSON.stringi
 
 function stopWatchMedia() {
   if (watch.stream) { watch.stream.getTracks().forEach(t => t.stop()); watch.stream = null; }
+  if (watch.pc) { watch.pc.close(); watch.pc = null; }
   D('wbody').replaceChildren(); // also drops any MJPEG <img>, which closes that stream
 }
 function openWatch() {
@@ -2172,6 +2173,30 @@ function streamImg(url, failText) {
   wbody(img);
 }
 
+// Creality K1 / K1C camera: live WebRTC. The app server passes the offer and
+// answer along (base64 JSON, Creality's format); the video comes straight in.
+async function startWebRTC() {
+  const fail = why => wset(el('b', {}, "Can't see the camera"), el('div', {}, why),
+    el('div', { class: 'row', style: 'margin:0' }, el('button', { class: 'btn', onclick: () => startSource() }, 'Try again')));
+  const video = el('video', { autoplay: '', playsinline: '', style: 'width:100%;display:block;background:#000' });
+  video.muted = true;
+  wbody(el('div', { class: 'wset' }, el('b', {}, 'Connecting to the camera…')));
+  const pc = watch.pc = new RTCPeerConnection();
+  pc.addTransceiver('video', { direction: 'recvonly' });
+  pc.ontrack = e => { video.srcObject = e.streams[0] || new MediaStream([e.track]); if (!video.isConnected) wbody(video); };
+  try {
+    await pc.setLocalDescription(await pc.createOffer());
+    // Send the offer with every address in it (the camera doesn't take them one by one).
+    await new Promise(ok => { if (pc.iceGatheringState === 'complete') return ok();
+      pc.onicegatheringstatechange = () => pc.iceGatheringState === 'complete' && ok(); setTimeout(ok, 2500); });
+    const offer = btoa(JSON.stringify({ type: 'offer', sdp: pc.localDescription.sdp }));
+    const { answer } = await postJSON('/api/webrtc', { offer });
+    if (watch.pc !== pc) return;
+    await pc.setRemoteDescription(JSON.parse(atob(answer)));
+    setTimeout(() => { if (watch.pc === pc && !video.isConnected) fail('The camera answered but sent no picture. Is Creality Print or another app watching it?'); }, 8000);
+  } catch (e) { if (watch.pc === pc) fail(e.message); }
+}
+
 function phoneUrl() {
   const c = watch.cfg, a = PHONE_APPS[c.app];
   if (c.app === 'other') return c.url.trim();
@@ -2199,6 +2224,7 @@ async function startSource() {
       wbody(img); next();
       return;
     }
+    if (st.webrtc) return startWebRTC();
     const url = st.camera || (ip ? `http://${ip}:8080/?action=stream` : '');
     if (!st.camera) return wset(el('b', {}, 'Your printer has no camera'),
       el('div', {}, 'This printer isn\'t reporting a camera stream. If it has one (like Flashforge\'s add-on camera), it shows up here by itself.'),
