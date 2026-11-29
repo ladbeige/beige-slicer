@@ -347,6 +347,17 @@ def slice_parts(printer, parts, settings, materials, workdir, project=None, scal
         for k, v in settings.items():
             if k in FILAMENT_KEYS:
                 f[k] = [_str(v)]
+        # How much plastic this printer can really melt (mm³/s) per material. The
+        # K1C profile allows more than PLA melts at 220 °C, which leaves gappy,
+        # messy tops. Never raises the profile's own limit.
+        cap = (s.get("flow_caps") or {}).get(mat_key)
+        if cap:
+            try:
+                cur = float(_first(f.get("filament_max_volumetric_speed")) or 0)
+            except ValueError:
+                cur = 0
+            if not cur or cur > cap:
+                f["filament_max_volumetric_speed"] = [_str(cap)]
         # Our own bed temperature for this material, if set (replaces Flashforge's default).
         bed = (s.get("bed_temps") or {}).get(mat_key)
         if bed:

@@ -306,6 +306,14 @@
         "ABS": "Creality Generic ABS @K1-all",
         "ASA": "Creality Generic ASA @K1-all",
         "TPU": "Creality Generic TPU @K1-all"
+      },
+      "flow_caps": {
+        "PLA": 12,
+        "SILK": 12,
+        "MATTE": 12,
+        "PETG": 9,
+        "ABS": 12,
+        "ASA": 12
       }
     },
     "connection": {
