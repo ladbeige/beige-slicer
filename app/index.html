@@ -71,6 +71,16 @@ svg.ico { width: 1em; height: 1em; vertical-align: -0.14em; flex: none; }
 .pill { pointer-events: auto; background: var(--stock); border: 2px solid var(--ink); border-radius: 0; padding: 8px 12px; font: 500 12.5px/1 var(--mono); color: var(--ink); }
 .pills .pill + .pill { border-left: 0; }
 .pill b { font-weight: 700; }
+/* One pill per printer; about three fit, more scroll sideways. */
+.fleetpills { display: flex; max-width: 34rem; overflow-x: auto; scrollbar-width: thin; }
+.fleetpills .pill { flex: none; white-space: nowrap; border-left: 0; }
+@media (max-width: 1400px) {
+  /* Narrower windows: printers get their own row under v1.2 and Watch. */
+  .pills { flex-wrap: wrap; justify-content: flex-end; max-width: 440px; }
+  .fleetpills { flex-basis: 100%; max-width: 100%; justify-content: flex-start; margin-top: -2px; }
+  .fleetpills .pill:first-child { border-left: 2px solid var(--ink); }
+}
+.pill.cur b { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
 button.pill:hover { background: var(--ink); color: var(--stock); }
 .dot { display: inline-block; width: 9px; height: 9px; background: var(--muted); margin-right: 8px; vertical-align: 0; }
 .dot.on { background: var(--ok); }
@@ -322,7 +332,7 @@ setTimeout(() => { const b = document.getElementById('boot'); if (!b) return;
     <div class="topbar">
       <div class="brand"><svg viewBox="0 0 34 34" aria-hidden="true"><rect x="3" y="24" width="28" height="6" fill="currentColor"/><rect x="6" y="16" width="22" height="6" fill="currentColor"/><rect x="10" y="8" width="14" height="6" fill="#e2531b"/></svg><div class="word">Beige<br>Slicer<small>for AD5X, K1C, U1 and more · made by <a href="https://www.youtube.com/@ladbeige" id="madeby" title="@ladbeige on YouTube">@ladbeige</a></small></div></div>
       <span class="pills"><button class="pill" id="aboutbtn" title="About, what's new and settings">v1.2</button><button class="pill" id="watchbtn" title="Watch the printer">Watch</button>
-      <button class="pill" id="conn" title="Printer connection"><span class="dot" id="conndot"></span><b id="connname">AD5X</b> · <span id="connstate">checking…</span></button></span>
+      <span class="fleetpills" id="fleetpills"><button class="pill cur" id="conn" title="Printer settings"><span class="dot" id="conndot"></span><b id="connname">AD5X</b> · <span id="connstate">checking…</span></button></span></span>
     </div>
     <div class="empty" id="empty"><img src="me/printer.jpg" alt="" onerror="this.remove()"><b>Drop a model anywhere</b><span>STL or 3MF. Or grab one of mine on the right.</span></div>
     <div class="legend hidden" id="legend"><span></span>Red = hangs in the air</div>
@@ -1792,6 +1802,46 @@ function setConn(dot, text) {
   document.getElementById('connstate').textContent = text;
 }
 
+const shortName = label => label.replace(/^(Flashforge|Creality|Snapmaker|Bambu Lab|Prusa|Elegoo|Anycubic|Qidi|Sovol) /i, '');
+
+async function switchPrinter(pid) {
+  try {
+    await postJSON('/api/config', { printer: pid });
+    await refreshInfo();
+    state.lastSlice = null; rebuild(); render(); refreshCoin();
+    refreshStatus();
+  } catch (e) { showMsg(e.message); }
+}
+
+// Top bar: the selected printer's pill opens its settings; the others show
+// their status and switch to that printer when clicked.
+function pillState(r) {
+  const s = String(r.state || '').toLowerCase();
+  const pct = r.progress != null ? Math.round(r.progress * (r.progress <= 1 ? 100 : 1)) : null;
+  if (!r.online) return ['off', r.state === 'no connection' ? 'file only' : 'offline'];
+  if (r.needsClear) return ['on', s.startsWith('cancel') || s === 'stopped' ? 'cancelled' : 'finished'];
+  if (IDLE.includes(s)) return ['on', 'ready'];
+  if (s === 'printing') return ['busy', pct != null ? `printing ${pct}%` : 'printing'];
+  return ['busy', BUSY_WORDS[s] || s];
+}
+function renderPills(rows) {
+  const cur = net.info?.printer;
+  const kids = rows.map(r => {
+    if (r.printer === cur) return D('conn');
+    const [dot, words] = pillState(r);
+    return el('button', { class: 'pill', title: `Switch to ${r.label}`, onclick: () => switchPrinter(r.printer) },
+      el('span', { class: 'dot ' + dot }), el('b', {}, shortName(r.label)), ` · ${words}`);
+  });
+  if (!rows.some(r => r.printer === cur)) kids.unshift(D('conn'));
+  D('fleetpills').replaceChildren(...kids);
+}
+async function refreshPills() {
+  if (!net.server || document.hidden || window.pdlg?.open) return;
+  try { net.fleet = (await api('/api/fleet')).printers; } catch { return; }
+  renderPills(net.fleet);
+}
+setInterval(refreshPills, 5000);
+
 // "Print on": switch printer in one click. Each printer keeps its own
 // connection, so nothing needs typing again.
 function fillPrintOn() {
@@ -1811,8 +1861,9 @@ async function refreshInfo() {
     net.server = true;
     if (NOZ() !== before) { state.lastSlice = null; rebuild(); render(); refreshCoin(); }
     fillPrintOn();
+    if (net.fleet) renderPills(net.fleet); else setTimeout(refreshPills, 0);
     const p = net.info.printers.find(x => x.id === net.info.printer);
-    document.getElementById('connname').textContent = p ? p.label.replace('Flashforge ', '') : 'Printer';
+    document.getElementById('connname').textContent = p ? shortName(p.label) : 'Printer';
     const c = net.info.connection;
     net.configured = !!(c.ip && (c.serial || p?.fields.indexOf('serial') < 0));
     const problems = p?.problems || [];
@@ -1834,7 +1885,6 @@ async function refreshStatus() {
   try { net.status = await api('/api/status'); } catch (e) { net.status = { online: false, error: e.message }; }
   const st = net.status;
   if (!st.online) { net.live = false; setConn('off', 'can\'t reach the printer'); render(); return; }
-  if (st.name) document.getElementById('connname').textContent = st.name;
   if (st.slots && st.slots.length) {
     const live = st.slots.map(s => ({ slotId: s.slot, mat: normMat(s.material), label: s.material || '—', name: '', color: s.loaded ? s.color : 'transparent', loaded: s.loaded }));
     const changed = JSON.stringify(live) !== JSON.stringify(SLOTS);
@@ -2267,6 +2317,7 @@ async function refreshFleet() {
   if (!pdlg.open) { clearInterval(fleetTimer); fleetTimer = null; return; }
   let rows;
   try { rows = (await api('/api/fleet')).printers; } catch { return; }
+  net.fleet = rows; renderPills(rows);
   const ctl = (pid, a) => el('button', { class: 'btn', type: 'button', onclick: async () => {
     if (a === 'cancel' && !confirm('Cancel this print?')) return;
     try { await postJSON('/api/control', { action: a, printer: pid }); setTimeout(refreshFleet, 1200); setTimeout(refreshStatus, 1200); } catch (e) { pmsg(e.message); } } },
@@ -2593,12 +2644,7 @@ function useFound(f) {
 
 D('printon').onchange = async () => {
   const sel = D('printon'); sel.disabled = true;
-  try {
-    await postJSON('/api/config', { printer: sel.value });
-    await refreshInfo();
-    state.lastSlice = null; rebuild(); render(); refreshCoin();
-    refreshStatus();
-  } catch (e) { showMsg(e.message); }
+  await switchPrinter(sel.value);
   sel.disabled = false;
 };
 
