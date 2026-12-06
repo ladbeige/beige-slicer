@@ -177,7 +177,8 @@ class Flashforge:
 
 def _ff_error(r):
     code = r.get("code")
-    known = {1: "The serial number or check code is wrong. Check both on the printer's screen.",
+    known = {1: "The printer says the check code is different. It can change (say after a reset or switching LAN mode), "
+                "so copy it again from the printer's network screen, where its IP address is shown.",
              2: "The printer is busy. Wait for the current job to finish.",
              3: "The printer can't find that file.",
              -1: "The printer rejected the request (parameter error)."}

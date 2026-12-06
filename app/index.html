@@ -106,6 +106,12 @@ button.pill:hover { background: var(--ink); color: var(--stock); }
 .kitrow input { width: 34px; font: 12px var(--mono); background: transparent; color: inherit; border: 0; text-align: right; -moz-appearance: textfield; }
 .kitrow input::-webkit-inner-spin-button { display: none; }
 .kitnav { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 8px; }
+.kitsplit { margin-top: 6px; }
+.splitrow { display: grid; grid-template-columns: 1fr 52px 64px 44px; align-items: center; gap: 6px; padding: 3px 0; border-top: 1px solid var(--hair); }
+.splitrow.cur { font-weight: 700; }
+.splitrow input[type=number] { width: 52px; font: 12px var(--mono); background: transparent; color: inherit; border: 1px solid var(--hair); text-align: right; padding: 2px 4px; }
+.splitrow small { color: var(--muted); font-weight: 400; }
+.kitsplit .btn { margin-top: 6px; }
 .platerow { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .platerow .btn { padding: 4px 8px; font-size: 12px; }
 .legend span { display: inline-block; width: 10px; height: 10px; background: var(--overhang); margin-right: 8px; vertical-align: -1px; }
@@ -563,9 +569,9 @@ import { TextGeometry } from 'three/addons/geometries/TextGeometry.js';
 // ---------- printer + presets ----------
 // Bed of the printer you're on (W = D, and height), from the server. 220 until it answers.
 let BED = 220, BED_H = 220, USABLE = 218, USABLE_H = 218;
-// Bed map (see loadBedMap): a spot more than BUMP mm off the bed's middle height is bumpy.
+// Bed map (see loadBedMap): a spot more than BUMP mm off the bed's overall slope is bumpy.
 const BUMP = 0.25;
-const bedmap = { pts: [], bad: false };
+const bedmap = { pts: [], bad: false, plane: [0, 0, 0] };
 function applyBed(bed) {
   const w = +(bed && bed[0]) || 220, h = +(bed && bed[2]) || w;
   if (w === BED && h === BED_H) return false;
@@ -1024,8 +1030,9 @@ function countOpenEdges(g) {
 }
 
 // ---------- bed map: keep prints off a bumpy patch of the bed ----------
-// From the printer's own mesh (U1) or Beige's bed scan (AD5X). A spot more than
-// BUMP mm above or below the bed's middle height is more than a first layer soaks up.
+// From the printer's own mesh (U1) or Beige's bed scan (AD5X). A smooth tilt
+// doesn't count: the printer's mesh follows it. Only a spot more than BUMP mm
+// off the bed's best-fit slope (a real bump or dip) is more than it can follow.
 async function loadBedMap() {
   let r = { points: [] };
   try { r = await api('/api/bedmap'); } catch (e) { r = { points: [], why: e.message }; }
@@ -1033,13 +1040,14 @@ async function loadBedMap() {
   const xs = [...new Set(pts.map(q => q.x))].sort((a, b) => a - b), ys = [...new Set(pts.map(q => q.y))].sort((a, b) => a - b);
   const z = new Map(pts.map(q => [q.x + ',' + q.y, q.z]));
   const ok = xs.length >= 2 && ys.length >= 2 && xs.every(x => ys.every(y => z.has(x + ',' + y)));
-  const zs = pts.map(q => q.z).sort((a, b) => a - b), mid = zs.length ? zs[zs.length >> 1] : 0;
-  Object.assign(bedmap, { pts: ok ? pts : [], xs, ys, z, mid, source: r.source, at: r.at, why: r.why,
-    worst: ok ? Math.max(...zs.map(v => Math.abs(v - mid))) : 0 });
+  // Best-fit slope z = a + b·x + c·y (least squares), so a tilted bed isn't "bumpy".
+  const plane = fitPlane(ok ? pts : []);
+  Object.assign(bedmap, { pts: ok ? pts : [], xs, ys, z, plane, source: r.source, at: r.at, why: r.why,
+    worst: ok ? Math.max(...pts.map(q => Math.abs(q.z - slopeZ(q.x, q.y, plane)))) : 0 });
   bedmap.bad = ok && bedmap.worst > BUMP;
   drawBed();
   cache.clear();
-  if (state.kit && state.layout) { const l = layoutKit(state.kit); showPlate(state.kit, l, Math.min(state.plateIdx || 0, l.length - 1)); }
+  if (state.kit && state.layout) relayoutKit();
   else if (state.base) rebuild();
 }
 // Bed height at x, y (mm), between the measured spots; past the edge, the nearest edge.
@@ -1050,7 +1058,18 @@ function bedZ(x, y) {
   const g = (a, b) => z.get(xs[a] + ',' + ys[b]);
   return (g(i, j) * (1 - tx) + g(i + 1, j) * tx) * (1 - ty) + (g(i, j + 1) * (1 - tx) + g(i + 1, j + 1) * tx) * ty;
 }
-const bumpAt = (x, y) => Math.abs(bedZ(x, y) - bedmap.mid) > BUMP;
+const slopeZ = (x, y, p = bedmap.plane) => p[0] + p[1] * x + p[2] * y;
+const bumpAt = (x, y) => Math.abs(bedZ(x, y) - slopeZ(x, y)) > BUMP;
+function fitPlane(pts) {
+  if (pts.length < 3) return [0, 0, 0];
+  let n = 0, sx = 0, sy = 0, sz = 0, sxx = 0, syy = 0, sxy = 0, sxz = 0, syz = 0;
+  for (const q of pts) { n++; sx += q.x; sy += q.y; sz += q.z; sxx += q.x * q.x; syy += q.y * q.y; sxy += q.x * q.y; sxz += q.x * q.z; syz += q.y * q.z; }
+  const M = [[n, sx, sy], [sx, sxx, sxy], [sy, sxy, syy]], v = [sz, sxz, syz];
+  const det = m => m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+  const D = det(M);
+  if (!D) return [sz / n, 0, 0];
+  return [0, 1, 2].map(i => det(M.map((row, r) => row.map((x, c) => c === i ? v[r] : x))) / D);
+}
 // Kept off bumps unless you said to print there anyway.
 const avoidBumps = () => bedmap.bad && !state.bedOverride;
 // Does the rectangle x0, y0, w × d touch a bumpy spot? Checked every 5 mm.
@@ -1073,7 +1092,7 @@ function flatSpot(w, d) {
 }
 // Where on the bed the bumpy patch is, in words.
 function bumpWhere() {
-  const bad = bedmap.pts.filter(q => Math.abs(q.z - bedmap.mid) > BUMP);
+  const bad = bedmap.pts.filter(q => Math.abs(q.z - slopeZ(q.x, q.y)) > BUMP);
   if (!bad.length) return '';
   const ax = bad.reduce((n, q) => n + q.x, 0) / bad.length, ay = bad.reduce((n, q) => n + q.y, 0) / bad.length;
   const fb = ay < BED / 3 ? 'front' : ay > BED * 2 / 3 ? 'back' : '', lr = ax < BED / 3 ? 'left' : ax > BED * 2 / 3 ? 'right' : '';
@@ -1573,7 +1592,7 @@ function render() {
     const from = bedmap.source === 'printer' ? 'the printer\'s bed mesh' : `your bed scan${bedmap.at ? ' (' + bedmap.at.slice(0, 10) + ')' : ''}`;
     const where = `${bumpWhere()} of the bed is up to ${bedmap.worst.toFixed(2)} mm off, from ${from}`;
     const toggle = on => () => { state.bedOverride = on; cache.clear(); drawBed();
-      if (state.kit && state.layout) { const l = layoutKit(state.kit); showPlate(state.kit, l, Math.min(state.plateIdx || 0, l.length - 1)); } else rebuild(); };
+      if (state.kit && state.layout) relayoutKit(); else rebuild(); };
     rows.push(state.bedOverride
       ? el('div', { class: 'check issue' }, el('div', {}, el('div', { class: 't' }, 'Printing over the bumpy patch'), el('div', { class: 'd' }, `The ${where}.`)),
           el('button', { class: 'btn', onclick: toggle(false) }, 'Keep off it'))
@@ -1931,8 +1950,12 @@ async function load3mf(file) {
   }
   // Otherwise the 3MF is a box of parts: Beige lays them out and slices them
   // with its own settings. Each object is moved to x, y, z = 0 so it can go anywhere.
+  // Only the colours the parts use, numbered 0, 1, 2…: a MakerWorld file can list
+  // 18 filaments for a 2-colour model, and each listed one would need a slot.
+  colors.forEach((c, k) => { c.was = c.tool; c.tool = k; });
+  const toolOf = t => Math.max(0, colors.findIndex(c => c.was === t));
   const objects = (r.objects || []).map(o => ({ name: o.name, text: o.text, plate: o.plate, parts: [], count: o.plate === 1 ? 1 : 0 }));
-  r.parts.forEach((p, i) => objects[p.object].parts.push({ pos: arrays[i], tool: p.tool }));
+  r.parts.forEach((p, i) => objects[p.object].parts.push({ pos: arrays[i], tool: toolOf(p.tool) }));
   for (const o of objects) {
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     for (const p of o.parts) for (let k = 0; k < p.pos.length; k++) { const a = k % 3; if (p.pos[k] < lo[a]) lo[a] = p.pos[k]; if (p.pos[k] > hi[a]) hi[a] = p.pos[k]; }
@@ -1943,7 +1966,7 @@ async function load3mf(file) {
   // Same name twice: tell them apart by their text, else a number.
   const seen = {};
   for (const o of objects) { const base = o.text || o.name; seen[base] = (seen[base] || 0) + 1; o.label = seen[base] > 1 ? `${base} (${seen[base]})` : base; }
-  const kit = { file: file.name, objects, colors, notes, toolCount, plates: Math.max(1, ...objects.map(o => o.plate)) };
+  const kit = { file: file.name, objects, colors, notes, toolCount: colors.length, plates: Math.max(1, ...objects.map(o => o.plate)) };
   showPlate(kit, null, 0);
 }
 
@@ -1966,9 +1989,9 @@ function mergeParts(list, colors) {
 // ---------- 3MF kits: how many of each, laid out over as many plates as it takes ----------
 // layout null = the designer's own first plate, untouched.
 const KIT_GAP = 4, KIT_EDGE = 6;
-function layoutKit(kit, cap = Infinity) {
+function layoutKit(kit, cap = Infinity, counts = kitCounts(kit)) {
   const items = [];
-  kit.objects.forEach((o, i) => { for (let n = 0; n < o.count; n++) items.push(i); });
+  counts.forEach((c, i) => { for (let n = 0; n < c; n++) items.push(i); });
   // Tallest-first rows (deepest first), so rows pack tightly.
   items.sort((a, b) => kit.objects[b].d - kit.objects[a].d || a - b);
   const multi = kit.colors.length > 1;
@@ -1992,7 +2015,7 @@ function layoutKit(kit, cap = Infinity) {
   // Spread evenly (116 on 2 plates = 58 + 58, not 96 + 20), so one bad first
   // layer never costs most of the set.
   if (cap === Infinity && plates.length > 1) {
-    const even = layoutKit(kit, Math.ceil(items.length / plates.length));
+    const even = layoutKit(kit, Math.ceil(items.length / plates.length), counts);
     if (even.length === plates.length) return even;
   }
   return plates;
@@ -2027,8 +2050,147 @@ function setKitCount(i, n) {
   kit.objects[i].count = Math.max(0, Math.min(500, Math.round(n) || 0));
   if (!kit.objects.some(o => o.count)) { showMsg('Pick at least one part to print.'); return; }
   showMsg('');
+  if (kit.split) splitShares(kit, scaleShares(kit));
+  relayoutKit();
+}
+
+function relayoutKit() {
+  const kit = state.kit;
+  if (!kit) return;
   const layout = layoutKit(kit);
+  if (!layout.length) { showMsg(kit.split ? 'This printer has nothing to print in the split. Give it some, or pick another printer at the top.' : 'Pick at least one part to print.'); return; }
   showPlate(kit, layout, Math.min(state.plateIdx || 0, layout.length - 1));
+}
+
+// ---------- split a set between printers ----------
+// kit.split = { n: {printer: how many}, share: {printer: [count per object]} }.
+// Each printer prints only its share; pick a printer at the top to see its plates.
+const kitTotal = kit => kit.objects.reduce((n, o) => n + o.count, 0);
+function kitCounts(kit) {
+  if (!kit.split) return kit.objects.map(o => o.count);
+  const sh = kit.split.share[net.info?.printer];   // not in the split: nothing to print here
+  return kit.objects.map((o, i) => sh ? sh[i] || 0 : 0);
+}
+// Printers that are set up (the ones with a pill at the top).
+function setUpPrinters() {
+  const ids = (net.fleet || []).map(r => r.printer);
+  return (net.info?.printers || []).filter(p => ids.includes(p.id));
+}
+// Share every part out so each printer gets its number and each letter is spread
+// in the same proportion (A 20 on a 64/52 split: 11 and 9).
+function splitShares(kit, n) {
+  const pids = Object.keys(n).filter(p => n[p] > 0);
+  const share = Object.fromEntries(Object.keys(n).map(p => [p, kit.objects.map(() => 0)]));
+  const got = Object.fromEntries(pids.map(p => [p, 0]));
+  const order = kit.objects.map((o, i) => i).sort((a, b) => kit.objects[b].count - kit.objects[a].count);
+  for (const i of order) for (let c = 0; c < kit.objects[i].count; c++) {
+    let best = null, room = -Infinity;
+    for (const p of pids) { const r = (n[p] - got[p]) / n[p]; if (n[p] - got[p] > 0 && r > room) { room = r; best = p; } }
+    if (!best) best = pids[0];
+    share[best][i]++; got[best]++;
+  }
+  kit.split = { n, share };
+}
+// The counts changed: keep each printer's part of the total the same.
+function scaleShares(kit) {
+  const n = { ...kit.split.n }, pids = Object.keys(n), was = pids.reduce((t, p) => t + n[p], 0) || 1, total = kitTotal(kit);
+  let left = total;
+  pids.forEach((p, k) => { n[p] = k === pids.length - 1 ? left : Math.round(total * n[p] / was); left -= n[p]; });
+  return n;
+}
+function setSplit(kit, pids) {
+  if (pids.length < 2) { kit.split = null; relayoutKit(); return; }
+  const total = kitTotal(kit), n = {};
+  pids.forEach((p, k) => n[p] = Math.floor(total / pids.length) + (k < total % pids.length ? 1 : 0));
+  splitShares(kit, n);
+  relayoutKit();
+}
+// One printer's number typed: the others share what's left, as before.
+function setSplitCount(kit, pid, v) {
+  const total = kitTotal(kit), n = { ...kit.split.n };
+  n[pid] = Math.max(0, Math.min(total, Math.round(v) || 0));
+  const others = Object.keys(n).filter(p => p !== pid), was = others.reduce((t, p) => t + n[p], 0);
+  let left = total - n[pid];
+  others.forEach((p, k) => { const x = k === others.length - 1 ? left : Math.round((total - n[pid]) * (was ? n[p] / was : 1 / others.length)); n[p] = x; left -= x; });
+  splitShares(kit, n);
+  relayoutKit();
+}
+// Time a small test plate on each printer, then split so they all finish together.
+async function evenSplit(kit) {
+  const pids = Object.keys(kit.split.n), total = kitTotal(kit);
+  const big = kit.objects.reduce((b, o, i) => o.count > kit.objects[b].count ? i : b, 0);
+  const plate = k => { const o = kit.objects[big], list = [];
+    for (let j = 0; j < k; j++) for (const pt of o.parts) list.push({ pos: pt.pos, tool: pt.tool, dx: 10 + (j % 3) * (o.w + KIT_GAP), dy: 10 + Math.floor(j / 3) * (o.d + KIT_GAP) });
+    return mergeParts(list, kit.colors); };
+  const s = { ...settings() }; delete s.keep_place; delete s.project;
+  const time = async (pid, k) => {
+    const p = net.info.printers.find(x => x.id === pid), { g, faceTool } = plate(k);
+    const headers = { 'Content-Type': 'application/octet-stream' };
+    let body, ss = s;
+    if (kit.colors.length > 1 && (p?.slots || 1) >= kit.colors.length) {
+      const parts = kit.colors.map((c, ci) => { const sel = [], pa = g.attributes.position.array;
+        for (let f = 0; f < faceTool.length; f++) if (faceTool[f] === ci) for (let q = 0; q < 9; q++) sel.push(pa[f * 9 + q]);
+        const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(sel, 3));
+        return sel.length ? { buf: toSTL(pg), tool: c.tool } : null; }).filter(Boolean);
+      headers['X-Parts'] = b64(JSON.stringify(parts.map(x => ({ bytes: x.buf.byteLength, tool: x.tool }))));
+      body = new Blob(parts.map(x => x.buf));
+    } else { body = toSTL(g); ss = { ...s, materials: [s.materials[0]] }; }
+    headers['X-Settings'] = b64(JSON.stringify(ss));
+    const j = await api(`/api/slice?printer=${pid}&name=timing.stl`, { method: 'POST', headers, body });
+    return j.stats.time || 0;
+  };
+  dlgShow({ title: 'Timing each printer…', note: 'Slicing a small test plate on each one, to see how fast it is with this part.', buttons: [], busy: true });
+  try {
+    const sp = {};
+    for (const pid of pids) {
+      const t1 = await time(pid, 1), t6 = await time(pid, 6);
+      const per = Math.max(1, (t6 - t1) / 5);
+      sp[pid] = { per, base: Math.max(0, t1 - per) };
+    }
+    // All finish at the same moment T: n = (T - base) / per, and the n add up to the total.
+    const T = (total + pids.reduce((t, p) => t + sp[p].base / sp[p].per, 0)) / pids.reduce((t, p) => t + 1 / sp[p].per, 0);
+    const n = {}; let left = total;
+    pids.forEach(p => { n[p] = Math.max(0, Math.round((T - sp[p].base) / sp[p].per)); left -= n[p]; });
+    while (left !== 0) { const p = pids.reduce((a, b) => (left > 0 ? sp[a].base + sp[a].per * n[a] < sp[b].base + sp[b].per * n[b] : sp[a].base + sp[a].per * n[a] > sp[b].base + sp[b].per * n[b]) ? a : b);
+      if (left < 0 && n[p] === 0) break; n[p] += Math.sign(left); left -= Math.sign(left); }
+    splitShares(kit, n);
+    kit.split.est = Object.fromEntries(pids.map(p => [p, sp[p].base + sp[p].per * n[p]]));
+    dlg.close();
+    relayoutKit();
+  } catch (e) {
+    dlgShow({ title: 'Couldn\'t time the printers', msg: e.message, buttons: [closeBtn()] });
+  }
+}
+
+function renderSplit(kit) {
+  const box = D('kitsplit'), ps = setUpPrinters();
+  if (box.contains(document.activeElement) && document.activeElement.type === 'number') return;   // typing: leave it alone
+  box.hidden = ps.length < 2;
+  if (box.hidden) return;
+  const on = kit.split ? Object.keys(kit.split.n) : [net.info.printer];
+  const total = kitTotal(kit), cur = net.info.printer;
+  const rows = ps.map(p => {
+    const ticked = on.includes(p.id);
+    const tick = el('input', { type: 'checkbox', 'aria-label': `Print some on the ${shortName(p.label)}` });
+    tick.checked = ticked;
+    tick.onchange = () => setSplit(kit, ps.map(x => x.id).filter(id => id === p.id ? tick.checked : on.includes(id)));
+    const num = el('input', { type: 'number', min: '0', max: String(total), value: String(kit.split ? kit.split.n[p.id] ?? 0 : total), 'aria-label': `How many on the ${shortName(p.label)}` });
+    num.disabled = !kit.split || !ticked;
+    num.onfocus = () => num.select();
+    num.onchange = () => setSplitCount(kit, p.id, +num.value);
+    const est = kit.split?.est?.[p.id];
+    const one = kit.colors.length > 1 && (p.slots || 1) < kit.colors.length;
+    return el('div', { class: 'splitrow' + (p.id === cur ? ' cur' : '') },
+      el('label', {}, tick, ' ', shortName(p.label), one ? el('small', {}, ' one colour') : ''),
+      num, el('span', { class: 'dims' }, est ? '~' + fmtTime(est) : ''),
+      p.id === cur ? el('span', { class: 'dims' }, 'shown') : el('button', { class: 'linkbtn', onclick: () => switchPrinter(p.id) }, 'show'));
+  });
+  const kids = [el('div', { class: 'kitplate' }, 'Split between printers'), ...rows];
+  if (kit.split) {
+    kids.push(el('button', { class: 'btn', onclick: () => evenSplit(kit) }, 'Even it out (time each printer)'),
+      el('p', { class: 'note' }, 'Each printer gets its own share and plates. Pick it at the top (or "show") to slice and send its share.'));
+  }
+  box.replaceChildren(...kids);
 }
 
 // The count boxes are built once per file, so typing in one never loses its place;
@@ -2067,12 +2229,16 @@ function renderKit() {
     }
     box.replaceChildren(el('div', { class: 'kithead' }, el('b', {}, 'How many of each?'), el('span', { class: 'dims', id: 'kittotal' }),
         el('button', { class: 'linkbtn', onclick: clearKit }, 'Clear all')),
-      ...rows, el('div', { class: 'kitnav', id: 'kitnav' }),
+      ...rows, el('div', { class: 'kitsplit', id: 'kitsplit' }), el('div', { class: 'kitnav', id: 'kitnav' }),
       el('button', { class: 'btn', id: 'kitall', onclick: sliceAllPlates }), el('p', { class: 'note', id: 'kitnote' }));
   }
-  const total = kit.objects.reduce((n, o) => n + o.count, 0);
+  const total = kitTotal(kit), mine = kitCounts(kit).reduce((a, b) => a + b, 0);
   const plates = state.layout ? state.layout.length : 1;
-  D('kittotal').textContent = `${total} part${total === 1 ? '' : 's'} · ${plates} plate${plates === 1 ? '' : 's'}`;
+  const pname = shortName(net.info?.printers.find(p => p.id === net.info.printer)?.label || 'This printer');
+  D('kittotal').textContent = kit.split
+    ? `${pname}: ${mine} of ${total} · ${plates} plate${plates === 1 ? '' : 's'}`
+    : `${total} part${total === 1 ? '' : 's'} · ${plates} plate${plates === 1 ? '' : 's'}`;
+  renderSplit(kit);
   D('kitnav').replaceChildren(...(plates > 1 ? state.layout.map((pl, k) =>
     el('button', { class: 'pill' + (k === state.plateIdx ? ' cur' : ''), onclick: () => showPlate(kit, state.layout, k) }, `Plate ${k + 1} · ${pl.length}`)) : []));
   D('kitall').hidden = plates < 2;
@@ -2204,10 +2370,16 @@ async function switchPrinter(pid) {
 
 // Top bar: the selected printer's pill opens its settings; the others show
 // their status and switch to that printer when clicked.
+// Why a printer isn't answering, in a few words.
+function offWords(r) {
+  if (r.looking) return 'moved, looking for it…';
+  if (/check code|serial number/i.test(r.error || '')) return 'check code wrong';
+  return 'offline';
+}
 function pillState(r) {
   const s = String(r.state || '').toLowerCase();
   const pct = r.progress != null ? Math.round(r.progress * (r.progress <= 1 ? 100 : 1)) : null;
-  if (!r.online) return ['off', r.state === 'no connection' ? 'file only' : 'offline'];
+  if (!r.online) return ['off', r.state === 'no connection' ? 'file only' : offWords(r)];
   if (r.needsClear) return ['on', s.startsWith('cancel') || s === 'stopped' ? 'cancelled' : 'finished'];
   if (IDLE.includes(s)) return ['on', 'ready'];
   if (s === 'printing') return ['busy', pct != null ? `printing ${pct}%` : 'printing'];
@@ -2243,8 +2415,10 @@ async function refreshInfo() {
     const p = net.info.printers.find(x => x.id === net.info.printer);
     // A different bed: redraw it, check the model again and lay plates out again.
     if (p && net.bedPid !== p.id) { net.bedPid = p.id; loadBedMap(); }
+    else if (p && state.kit?.split && net.kitPid !== p.id) relayoutKit();
+    if (p) net.kitPid = p.id;
     if (p && applyBed(p.bed)) {
-      if (state.kit && state.layout) showPlate(state.kit, layoutKit(state.kit), 0);
+      if (state.kit && state.layout) relayoutKit();
       else { rebuild(); render(); }
     }
     document.getElementById('connname').textContent = p ? shortName(p.label) : 'Printer';
@@ -2268,7 +2442,7 @@ async function refreshStatus() {
   if (!net.configured) { net.live = false; net.status = null; showMySpools(); setConn('off', 'not set up, tap to connect'); render(); return; }
   try { net.status = await api('/api/status'); } catch (e) { net.status = { online: false, error: e.message }; }
   const st = net.status;
-  if (!st.online) { net.live = false; showMySpools(); setConn('off', 'can\'t reach the printer'); render(); return; }
+  if (!st.online) { net.live = false; showMySpools(); setConn('off', offWords(st) === 'offline' ? 'can\'t reach the printer' : offWords(st)); render(); return; }
   if (st.slots && st.slots.length) {
     const live = st.slots.map(s => ({ slotId: s.slot, mat: normMat(s.material), label: s.material || '—', name: '', color: s.loaded ? s.color : 'transparent', loaded: s.loaded }));
     const changed = JSON.stringify(live) !== JSON.stringify(SLOTS);
@@ -2804,6 +2978,7 @@ function fillPrinterForm() {
   D('premove').hidden = !p.custom;
   const c = p.connection || {};
   D('pip').value = c.ip || ''; D('pserial').value = c.serial || ''; D('pport').value = c.port || '';
+  delete D('pip').dataset.host;
   D('pcode').value = ''; D('pcode').placeholder = c.hasCheckCode ? 'Saved. Leave blank to keep it' : '8 characters';
   D('psave').classList.remove('primary');
   for (const b of D('pfleet').querySelectorAll('.fleethead')) b.setAttribute('aria-pressed', String(b.dataset.id === p.id));
@@ -3103,6 +3278,7 @@ D('pscan').onclick = async () => {
 function useFound(f) {
   const fill = () => {
     D('pip').value = f.ip;
+    D('pip').dataset.host = f.hostname || '';
     if (f.serial) D('pserial').value = f.serial;
     if (f.port) D('pport').value = f.port;
   };
@@ -3121,12 +3297,16 @@ function useFound(f) {
 
 
 D('plook').onclick = lookUp;
+// An address typed by hand: forget the found printer's network name.
+D('pip').addEventListener('input', () => { D('pip').dataset.host = ''; });
 D('pip').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); lookUp(); } };
 D('psave').onclick = async () => {
   const btn = D('psave'); btn.disabled = true; pmsg('');
   try {
     const pid = D('pmodel').value, select = pid === net.info.printer || !net.configured;
-    await postJSON('/api/config', { printer: pid, select, nozzle: D('pnozzle').value, ip: D('pip').value, serial: D('pserial').value, checkCode: D('pcode').value, port: D('pport').value });
+    await postJSON('/api/config', { printer: pid, select, nozzle: D('pnozzle').value, ip: D('pip').value, serial: D('pserial').value, checkCode: D('pcode').value, port: D('pport').value,
+      ...(D('pip').dataset.host !== undefined ? { hostname: D('pip').dataset.host } : {}) });
+    delete D('pip').dataset.host;
     await refreshInfo();
     state.lastSlice = null; rebuild(); render(); refreshCoin();
     let ok = select && net.status?.online, why = select && net.status?.error;

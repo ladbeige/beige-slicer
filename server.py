@@ -106,6 +106,72 @@ def printer_cfg(cfg, pid):
     return {**{k: v for k, v in cfg.items() if k not in CONN_KEYS and k != "printers"}, **(own or {})}
 
 
+# ---------- printers that moved: routers hand out new addresses ----------
+# When nothing listens at a printer's saved address any more, look for that same
+# printer on the network in the background and save where it went: Flashforge by
+# serial number, the others by their network name (or the only one of that model).
+MOVED = {}                      # pid -> when we last went looking
+LOOKING = set()                 # pids being looked for right now
+SCAN_LOCK = threading.Lock()
+SCAN_CACHE = [0.0, []]          # one network scan serves every printer for 30 s
+DRIVER_PORT = {"flashforge": 8898, "creality_k1": 9999, "moonraker": 7125}
+
+
+def _scan_cached():
+    with SCAN_LOCK:
+        if time.time() - SCAN_CACHE[0] > 30:
+            SCAN_CACHE[:] = [time.time(), netscan.scan()]
+        return SCAN_CACHE[1]
+
+
+def maybe_relocate(pid, pdef, pc):
+    """Called when a printer didn't answer. Returns True if it's being looked for."""
+    driver = pdef["connection"]["driver"]
+    port = int(pc.get("port") or DRIVER_PORT.get(driver) or 0)
+    if not port or not pc.get("ip"):
+        return False
+    if pid in LOOKING:
+        return True
+    if netscan._open(pc["ip"], port, 1.0):
+        return False   # it's there: something else is wrong (say the check code)
+    if time.time() - MOVED.get(pid, 0) < 300:
+        return False   # looked in the last 5 minutes and didn't find it: probably switched off
+    MOVED[pid] = time.time()
+    LOOKING.add(pid)
+    threading.Thread(target=_relocate, args=(pid, driver, dict(pc)), daemon=True).start()
+    return True
+
+
+def _relocate(pid, driver, pc):
+    try:
+        found = [f for f in _scan_cached() if f.get("driver") == driver]
+        cfg = load_config()
+        taken = {printer_cfg(cfg, k).get("ip") for k in PRINTERS if k != pid}
+        if driver == "flashforge":
+            hit = [f for f in found if pc.get("serial") and f.get("serial") == pc.get("serial")]
+        elif pc.get("hostname"):
+            hit = [f for f in found if f.get("hostname") == pc.get("hostname")]
+        else:
+            hit = [f for f in found if f.get("printer") == pid and f["ip"] not in taken]
+        if len(hit) != 1 or hit[0]["ip"] == pc.get("ip"):
+            return
+        f = hit[0]
+        cfg = load_config()
+        own = cfg.setdefault("printers", {}).setdefault(pid, {})
+        own["ip"] = f["ip"]
+        if f.get("port"):
+            own["port"] = str(f["port"])
+        if f.get("hostname"):
+            own["hostname"] = f["hostname"]
+        save_config(cfg)
+        MOVED.pop(pid, None)
+        print(f"{pid} moved to {f['ip']}", flush=True)
+    except Exception as e:
+        print(f"Looking for {pid} failed: {e}", flush=True)
+    finally:
+        LOOKING.discard(pid)
+
+
 def current_printer():
     cfg = load_config()
     pid = cfg.get("printer") if cfg.get("printer") in PRINTERS else "ad5x"
@@ -274,6 +340,9 @@ class Handler(BaseHTTPRequestHandler):
                 st["sentJob"] = LAST_SENT
             return self._json(st)
         except connect.PrinterError as e:
+            if maybe_relocate(pid, pdef, cfg):
+                return self._json({"online": False, "looking": True,
+                                   "error": "It isn't at its saved address any more. Looking for it on the network…"})
             return self._json({"online": False, "error": str(e)})
 
     def _fleet(self):
@@ -291,6 +360,9 @@ class Handler(BaseHTTPRequestHandler):
                 row["needsClear"] = done and CLEARED.get(pid) != (st.get("file") or "")
                 return row
             except Exception as e:
+                if maybe_relocate(pid, pdef, pc):
+                    return {**row, "online": False, "looking": True,
+                            "error": "It isn't at its saved address any more. Looking for it on the network…"}
                 return {**row, "online": False, "error": str(e)}
         with ThreadPoolExecutor(8) as ex:
             return self._json({"printers": list(ex.map(one, configured_printers()))})
@@ -403,6 +475,12 @@ class Handler(BaseHTTPRequestHandler):
         for k in ("ip", "serial", "port"):
             if k in body:
                 own[k] = str(body[k]).strip()
+        if "hostname" in body:
+            if body["hostname"]:
+                own["hostname"] = str(body["hostname"]).strip()
+            else:
+                own.pop("hostname", None)   # typed by hand: the old name may not fit
+        MOVED.pop(pid, None)   # new details: look again straight away if needed
         if body.get("nozzle"):
             n = f"{float(body['nozzle']):g}"
             if n in slicer.nozzles(PRINTERS[pid]):
@@ -414,6 +492,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def _slice(self, q):
         pid, pdef, cfg = current_printer()
+        # ?printer=id slices for another set-up printer (timing a split between printers).
+        other = (q.get("printer") or [None])[0]
+        if other and other != pid and other in PRINTERS:
+            pid, pdef, cfg = other, PRINTERS[other], printer_cfg(load_config(), other)
         pdef = slicer.for_nozzle(pdef, nozzle_of(pid, cfg))
         settings = json.loads(base64.b64decode(self.headers.get("X-Settings") or "e30=").decode())
         body = self._body()
