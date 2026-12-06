@@ -92,7 +92,8 @@ POS = re.compile(r"X:(-?[\d.]+)\s+Y:(-?[\d.]+)\s+Z:(-?[\d.]+)")
 class Scan:
     """Follows one scan job and records the touch height at each point."""
 
-    def __init__(self, ip, points, get_status, port=8899):
+    def __init__(self, ip, points, get_status, port=8899, printer=None):
+        self.printer = printer
         self.ip, self.port, self.points, self.get_status = ip, port, points, get_status
         self.z = {}            # point index -> height
         self.state = "starting"
@@ -153,7 +154,7 @@ class Scan:
         if self.stop:
             self.state = "cancelled"
         if self.z:
-            save(self.view())
+            save(self.view(), getattr(self, "printer", None))
 
 
 def load():
@@ -163,7 +164,8 @@ def load():
         return []
 
 
-def save(view):
+def save(view, printer=None):
     scans = load()
-    scans.append({"at": time.strftime("%Y-%m-%d %H:%M"), "points": view["points"], "complete": view["state"] == "done"})
+    scans.append({"at": time.strftime("%Y-%m-%d %H:%M"), "points": view["points"], "complete": view["state"] == "done",
+                  "printer": printer})
     SCANS.write_text(json.dumps(scans[-10:], indent=1), encoding="utf-8")

@@ -3,10 +3,13 @@
 Handles plain 3MF and the Bambu Studio / OrcaSlicer flavour (MakerWorld
 downloads), where each part's filament is stored in
 Metadata/model_settings.config and the filament colours in
-Metadata/project_settings.config. Only the first plate is used.
+Metadata/project_settings.config. The file is used as a box of parts: every
+object on every plate is read, so the app can ask how many of each to print
+and lay them out itself. Its print settings are ignored (Beige's own are used).
 
 Returns triangles already in bed coordinates, one entry per part:
-  {"name", "tool" (0-based), "positions" (float32 x,y,z per corner)}
+  {"name", "tool" (0-based), "positions" (float32 x,y,z per corner), "object"}
+and one entry per object: {"name", "text" (embossed text, if any), "plate"}.
 """
 import io
 import json
@@ -92,8 +95,8 @@ def read_3mf(data):
     root, objs = r._doc(main_path)
 
     # Filament per object and per part (Bambu / Orca projects).
-    obj_tool, part_tool, part_kind, names = {}, {}, {}, {}
-    plate_objects = None
+    obj_tool, part_tool, part_kind, names, texts = {}, {}, {}, {}, {}
+    obj_plate = None
     cfg_name = r.names.get("metadata/model_settings.config")
     if cfg_name:
         cfg = ET.fromstring(r.z.read(cfg_name))
@@ -110,14 +113,18 @@ def read_3mf(data):
                     part_tool[key] = int(pmd["extruder"])
                 part_kind[key] = p.get("subtype") or "normal_part"
                 names[key] = pmd.get("name")
+                ti = p.find("text_info")
+                if ti is not None and ti.get("text") and oid not in texts:
+                    texts[oid] = ti.get("text")
         plates = cfg.findall("plate")
         if plates:
-            ids = []
-            for inst in plates[0].iter("model_instance"):
-                md = {m.get("key"): m.get("value") for m in inst.findall("metadata")}
-                if md.get("object_id"):
-                    ids.append(md["object_id"])
-            plate_objects = set(ids) or None
+            obj_plate = {}
+            for n, plate in enumerate(plates, 1):
+                for inst in plate.iter("model_instance"):
+                    md = {m.get("key"): m.get("value") for m in inst.findall("metadata")}
+                    if md.get("object_id"):
+                        obj_plate.setdefault(md["object_id"], n)
+            obj_plate = obj_plate or None
 
     colors = []
     proj = r.names.get("metadata/project_settings.config")
@@ -127,24 +134,25 @@ def read_3mf(data):
         except ValueError:
             colors = []
 
-    parts = []
-    skipped = 0
+    parts, objects = [], []
     build = root.find(NS + "build")
     for item in (build.iter(NS + "item") if build is not None else []):
         oid = item.get("objectid")
-        if plate_objects is not None and oid not in plate_objects:
-            skipped += 1
-            continue
+        if obj_plate is not None and oid not in obj_plate:
+            continue  # parked off every plate in the designer's file
         obj = objs.get(oid)
         if obj is None:
             continue
+        ob = len(objects)
+        objects.append({"name": re.sub(r"\.(stl|obj|step|3mf)$", "", names.get(oid) or obj.get("name") or f"Part {ob + 1}", flags=re.I),
+                        "text": texts.get(oid), "plate": (obj_plate or {}).get(oid, 1)})
         m_item = _matrix(item.get("transform"))
         base_tool = obj_tool.get(oid, 1)
         comps = obj.find(NS + "components")
         if comps is None:
             pos = r.mesh_positions(obj, m_item)
             parts.append({"name": names.get(oid) or obj.get("name") or f"Part {len(parts) + 1}",
-                          "tool": base_tool - 1, "positions": pos})
+                          "tool": base_tool - 1, "positions": pos, "object": ob})
             continue
         for c in comps.iter(NS + "component"):
             cid = c.get("objectid")
@@ -160,7 +168,7 @@ def read_3mf(data):
             pos = r.mesh_positions(cobj, m)
             tool = part_tool.get((oid, cid), base_tool) - 1
             parts.append({"name": names.get((oid, cid)) or names.get(oid) or f"Part {len(parts) + 1}",
-                          "tool": max(tool, 0), "positions": pos})
+                          "tool": max(tool, 0), "positions": pos, "object": ob})
 
     parts = [p for p in parts if len(p["positions"])]
     if not parts:
@@ -171,6 +179,9 @@ def read_3mf(data):
     notes = []
     if r.painted:
         notes.append("This model has painted colours. Painted areas aren't supported yet and print in the part's own colour.")
-    if skipped:
-        notes.append("Only the first plate was loaded.")
-    return {"parts": parts, "colors": colors, "notes": notes, "painted": r.painted}
+    used = sorted({p["object"] for p in parts})
+    remap = {o: i for i, o in enumerate(used)}
+    for p in parts:
+        p["object"] = remap[p["object"]]
+    objects = [objects[o] for o in used]
+    return {"parts": parts, "objects": objects, "colors": colors, "notes": notes, "painted": r.painted}

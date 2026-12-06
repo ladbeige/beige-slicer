@@ -141,7 +141,8 @@ def leftover_job_hint(printer, err):
 def safe_name(name):
     base = re.sub(r"\.(stl|3mf|obj)$", "", name or "model", flags=re.I)
     base = re.sub(r"[^A-Za-z0-9._-]+", "_", base).strip("._") or "model"
-    return base[:60] + ".gcode"
+    # Short names read better on the printer's screen.
+    return (base[:30].rstrip("._-") or "model") + ".gcode"
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -217,6 +218,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(myprinters.options(q["app"][0], q["machine"][0]))
             if p == "/api/bedscan":
                 return self._json({"scan": SCAN[0].view() if SCAN[0] else None, "history": bedscan.load()})
+            if p == "/api/bedmap":
+                return self._bedmap()
             m = re.fullmatch(r"/api/job/([0-9a-f]{12})/gcode", p)
             if m:
                 return self._download(m.group(1))
@@ -466,7 +469,8 @@ class Handler(BaseHTTPRequestHandler):
         return self._json({
             "project": pid, "painted": model["painted"],
             "colors": model["colors"], "notes": model["notes"],
-            "parts": [{"name": p["name"], "tool": p["tool"],
+            "objects": model["objects"],
+            "parts": [{"name": p["name"], "tool": p["tool"], "object": p["object"],
                        "positions": base64.b64encode(p["positions"].tobytes()).decode()} for p in model["parts"]],
         })
 
@@ -653,6 +657,25 @@ class Handler(BaseHTTPRequestHandler):
                 "flow": bool(body.get("flow")), "bed_temp": job.get("bed_temp"), "est_print": job.get("est_print")})
         return self._json(result)
 
+    def _bedmap(self):
+        """The latest bed map for the printer you're on: the printer's own mesh where
+        it shares one (Klipper/Moonraker), else Beige's own bed scan (AD5X)."""
+        pid, pdef, cfg = current_printer()
+        driver = pdef["connection"]["driver"]
+        if driver == "moonraker" and cfg.get("ip"):
+            try:
+                pts = connect.connect(pdef, cfg).bed_mesh()
+            except connect.PrinterError as e:
+                return self._json({"points": [], "why": str(e)})
+            return self._json({"points": pts, "source": "printer"} if pts else {"points": [], "why": "The printer has no saved bed mesh yet."})
+        if driver == "flashforge":
+            # Older scans didn't record the printer; only Flashforge printers can scan.
+            for s in reversed(bedscan.load()):
+                if s.get("complete") and s.get("printer") in (None, pid) and len(s.get("points") or []) >= 4:
+                    return self._json({"points": s["points"], "source": "scan", "at": s.get("at")})
+            return self._json({"points": [], "why": "No bed scan yet. Use \"See your bed\" to make one."})
+        return self._json({"points": [], "why": "This printer doesn't share its bed map."})
+
     def _bedscan(self):
         body = self._json_body()
         pid, pdef, cfg = current_printer()
@@ -680,7 +703,7 @@ class Handler(BaseHTTPRequestHandler):
             printer.send(path, "beige-bed-scan.gcode", start=True, level=False)
         except connect.PrinterError as e:
             raise connect.PrinterError(leftover_job_hint(printer, e))
-        SCAN[0] = bedscan.Scan(cfg["ip"], points, lambda: connect.connect(pdef, cfg).status()).start()
+        SCAN[0] = bedscan.Scan(cfg["ip"], points, lambda: connect.connect(pdef, cfg).status(), printer=pid).start()
         return self._json({"ok": True, "scan": SCAN[0].view()})
 
     def _open(self):

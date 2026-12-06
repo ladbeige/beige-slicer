@@ -7,6 +7,7 @@ import json
 import math
 import re
 import shutil
+import zipfile
 import subprocess
 import tempfile
 from pathlib import Path
@@ -406,9 +407,14 @@ def slice_parts(printer, parts, settings, materials, workdir, project=None, scal
     cmd = [exe, "--load-settings", "machine.json;process.json", "--load-filaments", ";".join(fil_files)]
     if project:
         # A 3MF project keeps its parts, painted colours and modifiers; the slicer
-        # reads them itself. Only the first plate is sliced.
+        # reads them itself. Only the first plate is sliced. The print settings
+        # saved in it are left out: Beige's own are used, and the ones a newer
+        # Bambu Studio writes make this slicer refuse the whole file.
         target = work / "model.3mf"
-        shutil.copyfile(project, target)
+        with zipfile.ZipFile(project) as src, zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as dst:
+            for item in src.infolist():
+                if item.filename.lower() != "metadata/project_settings.config":
+                    dst.writestr(item, src.read(item.filename))
         if abs(scale - 1) > 1e-6:
             cmd += ["--scale", f"{scale:.5f}"]
         cmd += ["--allow-newer-file", "--arrange", "1", "--slice", "1", "--outputdir", "out", str(target)]
@@ -423,7 +429,19 @@ def slice_parts(printer, parts, settings, materials, workdir, project=None, scal
             cmd += ["--clone-objects", str(copies), "--allow-rotations"]
         # Copies that don't fit spill onto plate 2, 3…; only plate 1 is printed, so
         # only plate 1 is sliced (a copy hanging off a later plate can't fail it).
-        cmd += ["--arrange", "1", "--orient", "0", "--ensure-on-bed", "--slice", "1" if copies > 1 else "0",
+        # keep_place: the app already put the parts where they should print (plates laid
+        # out around a bumpy patch of the bed), so don't move them.
+        keep = bool(settings.get("keep_place")) and copies <= 1
+        if keep and len(materials) > 1:
+            # Without arranging, the slicer refuses a tower left off the bed, so put it
+            # in the back-right corner (the app keeps that corner free on laid-out plates;
+            # fix_tower still moves it if a part is in the way).
+            bw, bd = (printer.get("bed") or [220, 220])[:2]
+            tw = float(_first(process.get("prime_tower_width")) or 35)
+            process["wipe_tower_x"] = [f"{bw - tw - 6:g}"]
+            process["wipe_tower_y"] = [f"{bd - tw - 6:g}"]
+            (work / "process.json").write_text(json.dumps(process, indent=1), encoding="utf-8")
+        cmd += ["--arrange", "0" if keep else "1", "--orient", "0", "--ensure-on-bed", "--slice", "1" if copies > 1 else "0",
                 "--outputdir", "out", *models]
     flags = subprocess.CREATE_NO_WINDOW if hasattr(subprocess, "CREATE_NO_WINDOW") else 0
     proc = subprocess.run(cmd, cwd=work, capture_output=True, text=True, errors="replace",

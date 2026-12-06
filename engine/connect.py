@@ -346,6 +346,21 @@ class Moonraker:
         except Exception:
             return False
 
+    def bed_mesh(self):
+        """The printer's last probed bed mesh as [{x, y, z}], or [] if it has none."""
+        try:
+            with urllib.request.urlopen(self.base + "/printer/objects/query?bed_mesh", timeout=TIMEOUT) as r:
+                m = json.loads(r.read())["result"]["status"].get("bed_mesh") or {}
+        except Exception as e:
+            raise PrinterError(f"Can't reach the printer at {self.base} ({e}).")
+        rows = m.get("probed_matrix") or []
+        lo, hi = m.get("mesh_min") or [0, 0], m.get("mesh_max") or [0, 0]
+        if not rows or not rows[0] or len(rows) < 2 or len(rows[0]) < 2:
+            return []
+        ny, nx = len(rows), len(rows[0])
+        return [{"x": round(lo[0] + i * (hi[0] - lo[0]) / (nx - 1), 2), "y": round(lo[1] + j * (hi[1] - lo[1]) / (ny - 1), 2),
+                 "z": round(float(z), 4)} for j, row in enumerate(rows) for i, z in enumerate(row)]
+
     def status(self):
         url = self.base + "/printer/objects/query?print_stats&display_status&extruder&heater_bed"
         try:
