@@ -204,6 +204,42 @@ def leftover_job_hint(printer, err):
     return str(err)
 
 
+# File names: a 5-digit number that counts up, then a short description (up to 8
+# characters), e.g. 00042_keycaps.gcode. Nobody needs "New+keycaps+slim+design+no+need+support".
+_FILLER = {"new", "design", "no", "need", "support", "supports", "slim", "the", "and", "a", "an", "of", "by",
+           "for", "with", "v1", "v2", "v3", "final", "model", "print", "printable", "remix", "fixed", "plate",
+           "copy", "stl", "3mf", "easy", "free", "simple", "version", "xxs", "xxxs", "xs"}
+_FILE_LOCK = threading.Lock()
+
+
+def short_desc(name):
+    base = re.sub(r"\.(stl|3mf|obj|gcode)$", "", name or "", flags=re.I)
+    words = [w for w in re.split(r"[^A-Za-z0-9]+", base) if w]
+    keep = [w for w in words if w.lower() not in _FILLER and not w.isdigit() and not re.fullmatch(r"v?\d+(\.\d+)*", w.lower())]
+    # The longest of the first few real words says the most ("xxxs whistle by" -> whistle).
+    pick = max(keep[:3], key=len) if keep else (words[0] if words else "model")
+    return pick.lower()[:8] or "model"
+
+
+def file_name(name):
+    """00042_keycaps.gcode: the next number (kept in the config) plus a short description."""
+    if (name or "").startswith("timing."):
+        return "timing.gcode"   # Beige's own timing slices don't use up a number
+    with _FILE_LOCK:
+        cfg = load_config()
+        n = int(cfg.get("file_no") or 0) % 99999 + 1
+        cfg["file_no"] = n
+        save_config(cfg)
+    return f"{n:05d}_{short_desc(name)}.gcode"
+
+
+def clean_file_name(name):
+    """A name typed by hand: letters, numbers, - and _, up to 40 characters, ending .gcode."""
+    base = re.sub(r"\.gcode$", "", (name or "").strip(), flags=re.I)
+    base = re.sub(r"\.{2,}", ".", re.sub(r"[^A-Za-z0-9._-]+", "_", base)).strip("._")[:40].rstrip("._-")
+    return (base or "model") + ".gcode"
+
+
 def safe_name(name):
     base = re.sub(r"\.(stl|3mf|obj)$", "", name or "model", flags=re.I)
     base = re.sub(r"[^A-Za-z0-9._-]+", "_", base).strip("._") or "model"
@@ -412,6 +448,13 @@ class Handler(BaseHTTPRequestHandler):
             m = re.fullmatch(r"/api/job/([0-9a-f]{12})/send", p)
             if m:
                 return self._send(m.group(1))
+            m = re.fullmatch(r"/api/job/([0-9a-f]{12})/name", p)
+            if m:
+                job = JOBS.get(m.group(1))
+                if not job:
+                    raise ValueError("That sliced file is gone. Slice again.")
+                job["filename"] = clean_file_name(self._json_body().get("filename"))
+                return self._json({"filename": job["filename"]})
             if p == "/api/webrtc":
                 body = self._json_body()
                 pid, pdef, cfg = current_printer()
@@ -531,7 +574,7 @@ class Handler(BaseHTTPRequestHandler):
                 thumb = None
         job_id = uuid.uuid4().hex[:12]
         st = result["stats"]
-        JOBS[job_id] = {"gcode": result["gcode"], "filename": safe_name(name), "printer": pid,
+        JOBS[job_id] = {"gcode": result["gcode"], "filename": file_name(name), "printer": pid,
                         "start": settings.get("start") or {}, "est_print": st.get("time"),
                         "bed_temp": st.get("bed_temp"), "grams": st.get("grams"),
                         "goal": settings.get("goal"), "thumb": thumb}
@@ -542,7 +585,7 @@ class Handler(BaseHTTPRequestHandler):
         data = self._body()
         try:
             model = import3mf.read_3mf(data)
-        except (KeyError, ET_ERRORS) as e:
+        except (KeyError, *ET_ERRORS) as e:
             raise ValueError(f"Couldn't read this 3MF ({e}).")
         pid = uuid.uuid4().hex[:12]
         path = Path(slicer.new_workdir()) / "project.3mf"
@@ -665,7 +708,7 @@ class Handler(BaseHTTPRequestHandler):
             job_id = uuid.uuid4().hex[:12]
             # A new name for every batch, so a printer never starts (or shows) an
             # older file of the same name it still has saved.
-            fname = safe_name(name)[:-6] + (f"_x{fit}" if fit > 1 else "") + f"_{batch_id[:4]}.gcode"
+            fname = file_name(name)
             JOBS[job_id] = {"gcode": res["gcode"], "filename": fname, "printer": r["id"],
                             "start": r["settings"].get("start") or {}, "est_print": st.get("time"),
                             "bed_temp": st.get("bed_temp"), "grams": st.get("grams"),

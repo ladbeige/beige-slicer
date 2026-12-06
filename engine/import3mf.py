@@ -21,6 +21,8 @@ from array import array
 NS = "{http://schemas.microsoft.com/3dmanufacturing/core/2015/02}"
 PROD_PATH = "{http://schemas.microsoft.com/3dmanufacturing/production/2015/06}path"
 MAX_TRIANGLES = 3_000_000
+SIMPLIFY_OVER = 50_000   # triangles in one mesh
+SIMPLIFY_GRID = 0.05     # mm
 
 IDENTITY = (1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
 
@@ -43,12 +45,15 @@ def _mul(a, b):
 
 
 class Reader:
-    def __init__(self, data):
+    def __init__(self, data, simplify=False):
+        self.simplify = simplify
         self.z = zipfile.ZipFile(io.BytesIO(data))
         self.names = {n.lower(): n for n in self.z.namelist()}
         self.docs = {}
         self.triangles = 0
         self.painted = False
+        self.meshes = {}
+        self.simplified = False
 
     def _doc(self, path):
         path = path.lstrip("/")
@@ -67,30 +72,91 @@ class Reader:
             self.docs[path] = (root, objs)
         return self.docs[path]
 
-    def mesh_positions(self, obj, m):
-        """Triangles of one <object><mesh> transformed by m, as a float array."""
+    def _mesh(self, obj):
+        """Vertices and triangles of one <object><mesh>, read once per object.
+
+        Very detailed meshes (some MakerWorld parts are 150k+ triangles for a
+        17 mm keycap) are simplified by merging corners closer than 0.05 mm.
+        That is far finer than a 0.4 mm nozzle and 0.2 mm layers, so the print
+        doesn't change, but a file that reuses one such part 48 times stays loadable.
+        """
+        key = id(obj)
+        if key in self.meshes:
+            return self.meshes[key]
         mesh = obj.find(NS + "mesh")
-        out = array("f")
         if mesh is None:
-            return out
+            self.meshes[key] = ([], [])
+            return self.meshes[key]
         verts = [(float(v.get("x")), float(v.get("y")), float(v.get("z")))
                  for v in mesh.find(NS + "vertices").iter(NS + "vertex")]
-        tv = [(x * m[0] + y * m[3] + z * m[6] + m[9],
-               x * m[1] + y * m[4] + z * m[7] + m[10],
-               x * m[2] + y * m[5] + z * m[8] + m[11]) for x, y, z in verts]
+        tris = []
         for t in mesh.find(NS + "triangles").iter(NS + "triangle"):
             if not self.painted and (t.get("paint_color") or t.get("mmu_segmentation") or t.get("slic3rpe:mmu_segmentation")):
                 self.painted = True
-            for k in ("v1", "v2", "v3"):
-                out.extend(tv[int(t.get(k))])
-        self.triangles += len(out) // 9
+            tris.append((int(t.get("v1")), int(t.get("v2")), int(t.get("v3"))))
+        if self.simplify and len(tris) > SIMPLIFY_OVER and not self.painted:
+            verts, tris = _simplify(verts, tris, SIMPLIFY_GRID)
+            self.simplified = True
+        self.meshes[key] = (verts, tris)
+        return self.meshes[key]
+
+    def mesh_positions(self, obj, m):
+        """Triangles of one <object><mesh> transformed by m, as a float array."""
+        verts, tris = self._mesh(obj)
+        out = array("f")
+        if not tris:
+            return out
+        tv = [(x * m[0] + y * m[3] + z * m[6] + m[9],
+               x * m[1] + y * m[4] + z * m[7] + m[10],
+               x * m[2] + y * m[5] + z * m[8] + m[11]) for x, y, z in verts]
+        for a, b, c in tris:
+            out.extend(tv[a]); out.extend(tv[b]); out.extend(tv[c])
+        self.triangles += len(tris)
         if self.triangles > MAX_TRIANGLES:
-            raise ValueError("This model is too detailed (over 3 million triangles).")
+            raise TooDetailed("This model is too detailed (over 3 million triangles).")
         return out
 
 
+def _simplify(verts, tris, grid):
+    """Merge corners that fall in the same grid cell; drop triangles that collapse."""
+    cell_of, sums, new_verts = {}, [], []
+    index = []
+    for x, y, z in verts:
+        k = (round(x / grid), round(y / grid), round(z / grid))
+        i = cell_of.get(k)
+        if i is None:
+            i = cell_of[k] = len(sums)
+            sums.append([0.0, 0.0, 0.0, 0])
+        acc = sums[i]
+        acc[0] += x; acc[1] += y; acc[2] += z; acc[3] += 1
+        index.append(i)
+    new_verts = [(a[0] / a[3], a[1] / a[3], a[2] / a[3]) for a in sums]
+    seen, out = set(), []
+    for a, b, c in tris:
+        a, b, c = index[a], index[b], index[c]
+        if a == b or b == c or a == c:
+            continue
+        k = frozenset((a, b, c))
+        if k in seen:
+            continue
+        seen.add(k)
+        out.append((a, b, c))
+    return new_verts, out
+
+
+class TooDetailed(ValueError):
+    pass
+
+
 def read_3mf(data):
-    r = Reader(data)
+    try:
+        return _read(Reader(data))
+    except TooDetailed:
+        # Only when the full detail won't fit: merge facets finer than 0.05 mm and try again.
+        return _read(Reader(data, simplify=True))
+
+
+def _read(r):
     main_path = "3D/3dmodel.model"
     root, objs = r._doc(main_path)
 
@@ -177,6 +243,8 @@ def read_3mf(data):
     if len(tools_used) > 4:
         raise ValueError(f"This model uses {len(tools_used)} colours. The AD5X has 4 slots.")
     notes = []
+    if r.simplified:
+        notes.append("Some parts were very finely detailed, so tiny facets under 0.05 mm were merged. Prints won't look any different.")
     if r.painted:
         notes.append("This model has painted colours. Painted areas aren't supported yet and print in the part's own colour.")
     used = sorted({p["object"] for p in parts})

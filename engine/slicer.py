@@ -437,7 +437,13 @@ def slice_parts(printer, parts, settings, materials, workdir, project=None, scal
         # keep_place: the app already put the parts where they should print (plates laid
         # out around a bumpy patch of the bed), so don't move them.
         keep = bool(settings.get("keep_place")) and copies <= 1
-        if keep and len(materials) > 1:
+        one_colour = len({tool for _, tool in parts}) < 2
+        if one_colour:
+            # Every part on one filament (a single-colour plate from a multicolour set):
+            # nothing to change between, so no purge tower.
+            process["enable_prime_tower"] = ["0"]
+            (work / "process.json").write_text(json.dumps(process, indent=1), encoding="utf-8")
+        if keep and not one_colour and len(materials) > 1:
             # Without arranging, the slicer refuses a tower left off the bed, so put it
             # in the back-right corner (the app keeps that corner free on laid-out plates;
             # fix_tower still moves it if a part is in the way).

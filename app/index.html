@@ -107,6 +107,22 @@ button.pill:hover { background: var(--ink); color: var(--stock); }
 .kitrow input::-webkit-inner-spin-button { display: none; }
 .kitnav { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 8px; }
 .kitsplit { margin-top: 6px; }
+.kitproj { margin: 0 0 14px; padding: 10px 12px; border: 2px solid var(--ink); }
+.projhead { display: flex; gap: 10px; align-items: baseline; margin-bottom: 8px; }
+.projhead h3 { margin: 0; font-size: 20px; }
+.projnums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 8px; }
+.projnums b { display: block; font-size: 24px; line-height: 1.1; }
+.projnums small { color: var(--muted); }
+.projbar { display: flex; height: 8px; border: 1px solid var(--ink); margin-bottom: 8px; }
+.projbar i { display: block; height: 100%; }
+.projbar i.d { background: var(--ok); }
+.projbar i.p { background: var(--orange); }
+.projlist { margin-bottom: 4px; }
+.projhead .dims { margin-left: auto; }
+.projrow { display: grid; grid-template-columns: 1fr auto 40px 48px; gap: 6px; align-items: center; padding: 3px 0; border-top: 1px solid var(--hair); font-size: 13px; }
+.projrow.done { color: var(--muted); }
+input.fname { font: 13px var(--mono); width: 100%; max-width: 260px; background: transparent; color: inherit; border: 1px solid var(--hair); padding: 2px 6px; }
+.projtools { display: flex; gap: 14px; margin-top: 8px; align-items: center; }
 .splitrow { display: grid; grid-template-columns: 1fr 52px 64px 44px; align-items: center; gap: 6px; padding: 3px 0; border-top: 1px solid var(--hair); }
 .splitrow.cur { font-weight: 700; }
 .splitrow input[type=number] { width: 52px; font: 12px var(--mono); background: transparent; color: inherit; border: 1px solid var(--hair); text-align: right; padding: 2px 4px; }
@@ -1286,7 +1302,10 @@ const marks = () => PRINTER_MARKS[net.info?.printer] || { tower: 45, brim: 3, li
 function kitTowerSpot() {
   if (!state.kit || !state.layout || !isMulti()) return null;
   const m = marks(), tw = m.tower, pad = m.brim + 3;
-  const items = (state.layout[state.plateIdx] || []).map(it => { const o = state.kit.objects[it.o]; return [it.x, it.y, it.x + o.w, it.y + o.d]; });
+  const plate = state.layout[state.plateIdx] || [];
+  // One colour on this plate (the set has more): no colour changes, so no tower.
+  if (new Set(plate.flatMap(it => state.kit.objects[it.o].parts.map(p => p.tool))).size < 2) return null;
+  const items = plate.map(it => { const o = state.kit.objects[it.o]; return [it.x, it.y, it.x + o.w, it.y + o.d]; });
   const far = BED - tw - 6, near = 6;
   for (const [x, y] of [[far, far], [near, far], [far, near + 6], [near, near + 6]]) {
     const x0 = x - pad, y0 = y - pad, x1 = x + tw + pad, y1 = y + tw + pad;
@@ -2046,8 +2065,9 @@ function saveKit(quiet) {
   const all = kitSaves();
   all[kit.file] = {
     counts: Object.fromEntries(kit.objects.filter(o => o.count).map(o => [kitKey(o), o.count])),
-    split: kit.split ? { n: kit.split.n, est: kit.split.est || null } : null,
+    split: kit.split ? { n: kit.split.n, est: kit.split.est || null } : null, only: kit.only || null,
     maps: kit.maps || {}, at: Date.now(),
+    sent: (kit.sent || []).map(p => ({ ...p, counts: Object.fromEntries(kit.objects.map((o, i) => [kitKey(o), p.counts[i]]).filter(([, c]) => c)) })),
   };
   try { localStorage.setItem('beige-kits', JSON.stringify(all)); } catch (e) { if (!quiet) showMsg(`Couldn't save: ${e.message}`); return; }
   if (quiet) return;
@@ -2059,6 +2079,8 @@ function loadKitSave(kit) {
   kit.objects.forEach(o => { o.count = sv.counts[kitKey(o)] || 0; });
   if (!kit.objects.some(o => o.count)) { kit.objects.forEach(o => { o.count = o.plate === 1 ? 1 : 0; }); return false; }
   kit.maps = sv.maps || {};
+  kit.only = sv.only || null;
+  kit.sent = (sv.sent || []).map(p => ({ ...p, counts: kit.objects.map(o => p.counts[kitKey(o)] || 0) }));
   const m = kit.maps[net.info?.printer];
   if (m) kit.colors.forEach((c, k) => { c.slot = m[k] ?? c.slot; });
   if (sv.split) { splitShares(kit, sv.split.n); if (sv.split.est) kit.split.est = sv.split.est; }
@@ -2134,7 +2156,8 @@ function layoutKit(kit, cap = Infinity, counts = kitCounts(kit)) {
 // than the bed are left out and listed in .tooBig.
 function packKit(kit, counts, cap) {
   const items = kitOrder(kit, counts);
-  const multi = kit.colors.length > 1;
+  // Only keep a corner for the tower when the parts being printed use 2+ colours.
+  const multi = new Set(items.flatMap(i => kit.objects[i].parts.map(p => p.tool))).size > 1;
   // Front rows start further back: the U1 draws its priming line along the front edge (y 1, x 85-185).
   const lo = KIT_EDGE, hi = BED - KIT_EDGE, front = KIT_FRONT;
   // Keep the back-right corner free for the colour-change tower.
@@ -2207,7 +2230,7 @@ function relayoutKit() {
   const big = layout.tooBig || [];
   if (big.length) showMsg(`${big.join(', ')} ${big.length > 1 ? 'are' : 'is'} bigger than this printer's bed (${BED} mm), so ${big.length > 1 ? 'they are' : 'it is'} left out. Set ${big.length > 1 ? 'them' : 'it'} to 0, or print ${big.length > 1 ? 'them' : 'it'} on a bigger printer.`);
   else showMsg('');
-  if (!layout.length) { showMsg(kit.split ? 'This printer has nothing to print in the split. Give it some, or pick another printer at the top.' : 'Pick at least one part to print.'); return; }
+  if (!layout.length) { showMsg(kit.split || kit.only ? 'This printer has nothing to print in the split. Give it some, or pick another printer at the top.' : 'Pick at least one part to print.'); return; }
   showPlate(kit, layout, Math.min(state.plateIdx || 0, layout.length - 1));
 }
 
@@ -2223,12 +2246,105 @@ function restoreKitMap(pid) {
   state.lastSlice = null;
 }
 
+// ---------- project: what's printing, what's done, what's left ----------
+// Called when a plate of a set goes to a printer (Print or Save to printer).
+function projectSent(j, pid = j?.kitPlate?.pid) {
+  const kit = state.kit;
+  if (!kit || !j?.kitPlate || j.kitPlate.kit !== kit || j.kitPlate.recorded) return;
+  j.kitPlate.recorded = true;
+  (kit.sent ||= []).push({ id: Date.now() + Math.random(), pid, file: j.filename, counts: j.kitPlate.counts, status: 'printing', at: Date.now() });
+  // That printer's share shrinks by what it just got; the others keep theirs.
+  if (kit.split) {
+    const n = { ...kit.split.n }, got = j.kitPlate.counts.reduce((a, b) => a + b, 0);
+    if (pid in n) n[pid] = Math.max(0, n[pid] - got);
+    splitShares(kit, n);
+  }
+  saveKit(true);
+  relayoutKit();
+}
+// The plate on screen, marked as sent by hand (printed from USB, or sent before projects existed).
+function projectMarkShown() {
+  const kit = state.kit, items = state.layout?.[state.plateIdx];
+  if (!kit || !items?.length) return;
+  const counts = kit.objects.map(() => 0);
+  items.forEach(it => counts[it.o]++);
+  projectSent({ filename: state.name, kitPlate: { kit, counts, pid: net.info?.printer } });
+}
+function projectSet(kit, id, status) {
+  const k = (kit.sent || []).findIndex(p => p.id === id);
+  if (k < 0) return;
+  if (status === 'failed') kit.sent.splice(k, 1);   // its parts go back to "left to print"
+  else kit.sent[k].status = status;
+  saveKit(true);
+  relayoutKit();
+}
+// A printer that reports the plate's file as finished: mark it done.
+function projectWatch(rows) {
+  const kit = state.kit;
+  if (!kit?.sent?.length || !rows) return;
+  const base = f => String(f || '').split(/[\\/]/).pop().toLowerCase();
+  let changed = false;
+  for (const pl of kit.sent) {
+    if (pl.status !== 'printing') continue;
+    const r = rows.find(x => x.printer === pl.pid);
+    if (r && base(r.file) === base(pl.file) && /complete|finish/i.test(r.state || '')) { pl.status = 'done'; changed = true; }
+  }
+  if (changed) { saveKit(true); render(); }
+}
+function renderProject(kit) {
+  const box = D('kitproj');
+  box.hidden = !kitIsProject(kit);
+  if (box.hidden) return;
+  const want = kit.objects.reduce((n, o) => n + o.count, 0), used = kitUsed(kit);
+  const printing = (kit.sent || []).filter(p => p.status === 'printing').reduce((n, p) => n + p.counts.reduce((a, b) => a + b, 0), 0);
+  const done = (kit.sent || []).filter(p => p.status === 'done').reduce((n, p) => n + p.counts.reduce((a, b) => a + b, 0), 0);
+  const left = kitTotal(kit);
+  const name = id => shortName(net.info?.printers.find(p => p.id === id)?.label || id);
+  const rows = (kit.sent || []).map((pl, k) => {
+    const n = pl.counts.reduce((a, b) => a + b, 0);
+    return el('div', { class: 'projrow' + (pl.status === 'done' ? ' done' : '') },
+      el('span', {}, `${name(pl.pid)} · ${n} part${n === 1 ? '' : 's'}`),
+      el('span', { class: 'dims' }, pl.status === 'done' ? 'done' : 'printing'),
+      pl.status === 'printing' ? el('button', { class: 'linkbtn', onclick: () => projectSet(kit, pl.id, 'done'), title: 'It finished fine' }, 'Done') : el('span'),
+      el('button', { class: 'linkbtn', onclick: () => projectSet(kit, pl.id, 'failed'), title: 'Put its parts back into what\'s left to print' }, 'Failed'));
+  });
+  const over = kit.objects.some((o, i) => used[i] > o.count);
+  const pct = n => want ? (100 * n / want).toFixed(1) + '%' : '0%';
+  const bar = el('div', { class: 'projbar', title: `${done} done, ${printing} printing, ${left} left` },
+    el('i', { class: 'd', style: `width:${pct(done)}` }), el('i', { class: 'p', style: `width:${pct(printing)}` }));
+  const num = (n, word) => el('div', {}, el('b', {}, String(n)), el('small', {}, word));
+  box.replaceChildren(
+    el('div', { class: 'projhead' }, el('h3', {}, 'Project'), el('span', { class: 'dims' }, `${want} parts · ${shortBase(kit.file, 24)}`)),
+    el('div', { class: 'projnums' }, num(done, 'done'), num(printing, 'printing'), num(left, 'left to print')),
+    bar,
+    rows.length ? el('div', { class: 'projlist' }, ...rows) : el('p', { class: 'note' }, 'Plates you send are added here by themselves, and marked done when the printer finishes them.'),
+    left ? '' : el('p', { class: 'note' }, 'Everything is printing or done.'),
+    over ? el('p', { class: 'note' }, 'Some parts are already printed past the numbers above; nothing more of those is laid out.') : '',
+    el('div', { class: 'projtools' },
+      state.layout?.[state.plateIdx]?.length ? el('button', { class: 'btn', onclick: projectMarkShown, title: 'For a plate printed from USB, or sent before this project kept track' }, 'Save plate as sent') : '',
+      kit.sent?.length ? el('button', { class: 'linkbtn', onclick: () => { if (confirm('Forget what has been printed for this file and start over?')) { kit.sent = []; saveKit(true); relayoutKit(); } } }, 'Start over') : ''));
+}
+
 // ---------- split a set between printers ----------
 // kit.split = { n: {printer: how many}, share: {printer: [count per object]} }.
 // Each printer prints only its share; pick a printer at the top to see its plates.
-const kitTotal = kit => kit.objects.reduce((n, o) => n + o.count, 0);
+// A project (a set of 5+ parts): kit.sent = [{ id, pid, file, counts: [per object],
+// status: 'printing' | 'done', at }]. Only what's still needed gets laid out and split:
+// the list minus every plate printing or done, so nothing is printed twice.
+const kitIsProject = kit => !!(kit.sent?.length) || kit.objects.reduce((n, o) => n + o.count, 0) >= 5;
+function kitUsed(kit) {
+  const used = kit.objects.map(() => 0);
+  for (const pl of kit.sent || []) pl.counts.forEach((c, i) => { used[i] += c; });
+  return used;
+}
+function kitNeed(kit) {
+  const used = kitUsed(kit);
+  return kit.objects.map((o, i) => Math.max(0, o.count - used[i]));
+}
+const kitTotal = kit => kitNeed(kit).reduce((n, c) => n + c, 0);
 function kitCounts(kit) {
-  if (!kit.split) return kit.objects.map(o => o.count);
+  // One printer ticked (kit.only): it prints everything, the others nothing.
+  if (!kit.split) return kit.only && kit.only !== net.info?.printer ? kit.objects.map(() => 0) : kitNeed(kit);
   const sh = kit.split.share[net.info?.printer];   // not in the split: nothing to print here
   return kit.objects.map((o, i) => sh ? sh[i] || 0 : 0);
 }
@@ -2260,7 +2376,7 @@ function shareOut(kit, counts, sizes) {
   return share;
 }
 function splitShares(kit, n) {
-  kit.split = { n, share: shareOut(kit, kit.objects.map(o => o.count), n) };
+  kit.split = { n, share: shareOut(kit, kitNeed(kit), n) };
 }
 // The counts changed: keep each printer's part of the total the same.
 function scaleShares(kit) {
@@ -2270,7 +2386,9 @@ function scaleShares(kit) {
   return n;
 }
 function setSplit(kit, pids) {
-  if (pids.length < 2) { kit.split = null; relayoutKit(); return; }
+  if (!pids.length) { render(); showMsg('Keep at least one printer ticked.'); return; }   // the last one stays ticked
+  if (pids.length === 1) { kit.split = null; kit.only = pids[0]; relayoutKit(); return; }
+  kit.only = null;
   const total = kitTotal(kit), n = {};
   pids.forEach((p, k) => n[p] = Math.floor(total / pids.length) + (k < total % pids.length ? 1 : 0));
   splitShares(kit, n);
@@ -2345,7 +2463,7 @@ async function evenSplit(kit) {
   const pids = Object.keys(kit.split.n), count = kitTotal(kit);
   // Solve in work (big parts count for more), then turn it back into parts: every
   // printer gets the same mix of items, so its share of the work is its share of the parts.
-  const total = kit.objects.reduce((t, o, i) => t + o.count * kitWeight(kit, i), 0);
+  const total = kitNeed(kit).reduce((t, c, i) => t + c * kitWeight(kit, i), 0);
   dlgShow({ title: 'Timing each printer…', note: 'Slicing a small test plate on each one, to see how fast it is with this part.', buttons: [], busy: true });
   try {
     const sp = {};
@@ -2373,14 +2491,14 @@ function renderSplit(kit) {
   if (box.contains(document.activeElement) && document.activeElement.type === 'number') return;   // typing: leave it alone
   box.hidden = ps.length < 2;
   if (box.hidden) return;
-  const on = kit.split ? Object.keys(kit.split.n) : [net.info.printer];
+  const on = kit.split ? Object.keys(kit.split.n) : [kit.only || net.info.printer];
   const total = kitTotal(kit), cur = net.info.printer;
   const rows = ps.map(p => {
     const ticked = on.includes(p.id);
     const tick = el('input', { type: 'checkbox', 'aria-label': `Print some on the ${shortName(p.label)}` });
     tick.checked = ticked;
     tick.onchange = () => setSplit(kit, ps.map(x => x.id).filter(id => id === p.id ? tick.checked : on.includes(id)));
-    const num = el('input', { type: 'number', min: '0', max: String(total), value: String(kit.split ? kit.split.n[p.id] ?? 0 : total), 'aria-label': `How many on the ${shortName(p.label)}` });
+    const num = el('input', { type: 'number', min: '0', max: String(total), value: String(kit.split ? kit.split.n[p.id] ?? 0 : ticked ? total : 0), 'aria-label': `How many on the ${shortName(p.label)}` });
     num.disabled = !kit.split || !ticked;
     num.onfocus = () => num.select();
     num.onchange = () => setSplitCount(kit, p.id, +num.value);
@@ -2393,7 +2511,7 @@ function renderSplit(kit) {
       num, el('span', { class: 'dims' }, est ? '~' + fmtTime(est) : ''),
       p.id === cur ? el('span', { class: 'dims' }, 'shown') : el('button', { class: 'linkbtn', onclick: () => switchPrinter(p.id) }, 'show'));
   });
-  const kids = [el('div', { class: 'kitplate' }, 'Split between printers'), ...rows];
+  const kids = [el('div', { class: 'kitplate' }, kit.sent?.length ? 'Split what\'s left between printers' : 'Split between printers'), ...rows];
   if (kit.split) {
     kids.push(el('button', { class: 'btn', onclick: () => evenSplit(kit) }, 'Even it out (time each printer)'),
       el('p', { class: 'note' }, 'Each printer gets its own share and plates. Pick it at the top (or "show") to slice and send its share.'));
@@ -2435,7 +2553,7 @@ function renderKit() {
         return row;
       })));
     }
-    box.replaceChildren(el('div', { class: 'kithead' }, el('b', {}, 'How many of each?'), el('span', { class: 'dims', id: 'kittotal' }),
+    box.replaceChildren(el('div', { class: 'kitproj', id: 'kitproj' }), el('div', { class: 'kithead' }, el('b', {}, 'How many of each?'), el('span', { class: 'dims', id: 'kittotal' }),
         el('button', { class: 'linkbtn', id: 'kitsave', onclick: saveKit, title: 'Keep these counts, the split and colours for this file' }, 'Save'),
         el('button', { class: 'linkbtn', onclick: clearKit }, 'Clear all')),
       ...rows, el('div', { class: 'kitsplit', id: 'kitsplit' }), el('div', { class: 'kitnav', id: 'kitnav' }),
@@ -2444,9 +2562,11 @@ function renderKit() {
   const total = kitTotal(kit), mine = kitCounts(kit).reduce((a, b) => a + b, 0);
   const plates = state.layout ? state.layout.length : 1;
   const pname = shortName(net.info?.printers.find(p => p.id === net.info.printer)?.label || 'This printer');
+  const lay = mine ? ` · ${plates} plate${plates === 1 ? '' : 's'}` : '';
   D('kittotal').textContent = kit.split
-    ? `${pname}: ${mine} of ${total} · ${plates} plate${plates === 1 ? '' : 's'}`
-    : `${total} part${total === 1 ? '' : 's'} · ${plates} plate${plates === 1 ? '' : 's'}`;
+    ? `${pname}: ${mine} of ${total}${kit.sent?.length ? ' left' : ''}${lay}`
+    : `${total} part${total === 1 ? '' : 's'}${kit.sent?.length ? ' left' : ''}${lay}`;
+  renderProject(kit);
   renderSplit(kit);
   D('kitnav').replaceChildren(...(plates > 1 ? state.layout.map((pl, k) =>
     el('button', { class: 'pill' + (k === state.plateIdx ? ' cur' : ''), onclick: () => showPlate(kit, state.layout, k) }, `Plate ${k + 1} · ${pl.length}`)) : []));
@@ -2609,6 +2729,7 @@ function renderPills(rows) {
 async function refreshPills() {
   if (!net.server || document.hidden || window.pdlg?.open) return;
   try { net.fleet = (await api('/api/fleet')).printers; } catch { return; }
+  projectWatch(net.fleet);
   renderPills(net.fleet);
 }
 setInterval(refreshPills, 5000);
@@ -2794,6 +2915,9 @@ async function sliceNow(s) {
     body = new Blob(parts.map(x => x.buf));
   } else body = toSTL(current.g);
   let j = await api('/api/slice?name=' + encodeURIComponent(state.name || 'model.stl'), { method: 'POST', headers, body });
+  const plateOf = () => { const it = state.layout?.[state.plateIdx]; if (!state.kit || !it) return null;
+    const counts = state.kit.objects.map(() => 0); it.forEach(x => counts[x.o]++); return { kit: state.kit, counts, pid: net.info?.printer }; };
+  j.kitPlate = plateOf();
   if (isMulti()) {
     state.usedTools = j.stats.colors_used;
     job = j;
@@ -2804,6 +2928,7 @@ async function sliceNow(s) {
       headers['X-Settings'] = b64(JSON.stringify(s2));
       if (!state.project) body = isMulti() ? new Blob(toSTLParts(current.g).map(x => x.buf)) : body;
       j = await api('/api/slice?name=' + encodeURIComponent(state.name || 'model.stl'), { method: 'POST', headers, body });
+      j.kitPlate = plateOf();
       state.usedTools = j.stats.colors_used;
       Object.assign(s, s2);
     }
@@ -2849,6 +2974,7 @@ function showAllPlates(done) {
     try {
       await postJSON(`/api/job/${d.job.job}/send`, { start: false, level: state.start.bed === 'normal', flow: !!state.start.flow, slots: slotMapping() });
       btn.textContent = 'Saved ✓'; d.saved = true;
+      projectSent(d.job);
     } catch (e) { btn.disabled = false; btn.textContent = 'Save to printer'; D('dlgmsg').textContent = `Plate ${d.k + 1}: ${e.message}`; D('dlgmsg').hidden = false; throw e; }
   };
   const rows = done.map(d => {
@@ -2902,6 +3028,16 @@ function showSliced(s, extra = {}) {
       ['Slot', net.live ? `${state.slot + 1} · ${slot.label}` : 'not connected']);
   }
   const download = el('a', { class: 'btn', href: `/api/job/${job.job}/gcode`, download: job.filename }, 'Save G-code (for USB)');
+  // The file name (00042_keycaps.gcode), editable: it's what the printer's screen and the USB stick show.
+  const nameBox = el('input', { type: 'text', class: 'fname', value: job.filename.replace(/\.gcode$/i, ''), maxlength: '40', 'aria-label': 'File name' });
+  const j0 = job;
+  nameBox.onchange = async () => {
+    try {
+      const r = await postJSON(`/api/job/${j0.job}/name`, { filename: nameBox.value });
+      j0.filename = r.filename; nameBox.value = r.filename.replace(/\.gcode$/i, ''); download.download = r.filename;
+    } catch (e) { showMsg(e.message); }
+  };
+  pairs.unshift(['File name', nameBox]);
   const buttons = [closeBtn(), el('button', { class: 'btn', onclick: () => { dlg.close(); openPreview(); } }, 'Preview layers'), download];
   let note = [extra.warn, ...(job.notes || [])].filter(Boolean).join(' ');
   const st2 = net.status;
@@ -2957,6 +3093,7 @@ async function sendJob(s, start = true) {
     dlgShow({ title: 'Saving to the printer…', note: 'Uploading over Wi-Fi. Nothing starts.', buttons: [], busy: true });
     try {
       await postJSON(`/api/job/${job.job}/send`, { start: false, level: state.start.bed === 'normal', flow: !!state.start.flow, slots });
+      projectSent(job);
       dlgShow({ title: 'Saved on the printer', pairs: [['File', job.filename]],
         note: 'When the printer is free, start it from its screen (Files). It asks which slot feeds each colour. ' +
           "The quick bed check, soak and park are in the file already. The printer's own whole-bed check and flow calibration are picked on its screen.",
@@ -2973,6 +3110,7 @@ async function sendJob(s, start = true) {
       slots,
     });
     state.sentJob = { job: job.job, filename: job.filename };
+    projectSent(job);
     dlgShow({ title: 'Printing', note: r.message + ' Press Watch to follow it.', buttons: [closeBtn('Done'),
       el('button', { class: 'btn primary', onclick: () => { dlg.close(); openWatch(); } }, 'Watch')] });
     setTimeout(refreshStatus, 1500);
@@ -3203,7 +3341,7 @@ async function refreshFleet() {
   if (!pdlg.open) { clearInterval(fleetTimer); fleetTimer = null; return; }
   let rows;
   try { rows = (await api('/api/fleet')).printers; } catch { return; }
-  net.fleet = rows; renderPills(rows);
+  net.fleet = rows; renderPills(rows); projectWatch(rows);
   const ctl = (pid, a) => el('button', { class: 'btn', type: 'button', onclick: async () => {
     if (a === 'cancel' && !confirm('Cancel this print?')) return;
     try { await postJSON('/api/control', { action: a, printer: pid }); setTimeout(refreshFleet, 1200); setTimeout(refreshStatus, 1200); } catch (e) { pmsg(e.message); } } },
