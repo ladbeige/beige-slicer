@@ -174,6 +174,7 @@ h3 { font: 900 26px/1.05 var(--font); letter-spacing: -0.035em; }
 .checks { display: flex; flex-direction: column; }
 .check { padding: 10px 0; display: flex; gap: 12px; align-items: center; justify-content: space-between; border-top: 1px solid var(--hair); }
 .check:first-child { border-top: 0; }
+.check .fixes { display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .check.issue, .check.done, .check.info { padding: 10px 12px; border: 0; margin-bottom: 2px; }
 .check.issue { background: var(--warn-bg); }
 .check.done { background: var(--ok-bg); }
@@ -653,6 +654,27 @@ sun.position.set(-150, -200, 400);
 scene.add(sun);
 
 let bedGroup;
+// The tower (outline, as tall as the print) and the priming line, drawn on the plate.
+let marksGroup = null;
+function drawMarks(h) {
+  if (marksGroup) { scene.remove(marksGroup); marksGroup.traverse(o => o.geometry && o.geometry.dispose()); marksGroup = null; }
+  if (!state.base) return;
+  marksGroup = new THREE.Group();
+  const m = marks(), mat = new THREE.LineBasicMaterial({ color: css('--ink') });
+  const spot = isMulti() ? (fixedLayout() ? kitTowerSpot() : towerSpot()) : null;
+  if (spot) {
+    const tw = m.tower, th = Math.max(1, h || 1);
+    const box = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(tw, tw, th)), mat);
+    box.position.set(spot.x + tw / 2, spot.y + tw / 2, th / 2);
+    marksGroup.add(box);
+  }
+  if (m.line) {
+    const lg = new THREE.BufferGeometry().setFromPoints(m.line.map(([x, y]) => new THREE.Vector3(Math.min(x, BED), Math.min(y, BED), 0.3)));
+    marksGroup.add(new THREE.Line(lg, new THREE.LineBasicMaterial({ color: css('--overhang') })));
+  }
+  scene.add(marksGroup);
+}
+
 function drawBed() {
   if (bedGroup) scene.remove(bedGroup);
   bedGroup = new THREE.Group();
@@ -1102,7 +1124,12 @@ function bumpWhere() {
 const cache = new Map();
 function placed(rot, scale, turn = state.turn || 0) {
   const k = rot + '|' + scale + '|' + turn;
-  if (!cache.has(k)) { const g = place(rot, scale, turn); cache.set(k, { g, a: analyze(g) }); }
+  if (!cache.has(k)) {
+    const g = place(rot, scale, turn);
+    // A laid-out set: reuse each part's own check (done once per part), not the whole plate's.
+    const kitA = state.kit && state.layout && rot === 0 && scale === 1 && turn === 0 ? kitPlateAnalysis(g) : null;
+    cache.set(k, { g, a: kitA || analyze(g) });
+  }
   const { g, a } = cache.get(k);
   return { g: g.clone(), a };
 }
@@ -1178,6 +1205,7 @@ function rebuild() {
     }
   }
   scene.add(mesh);
+  drawMarks(a.size.z);
   controls.target.set(BED / 2, BED / 2, Math.min(a.size.z / 2, 80));
   document.getElementById('fdims').textContent =
     `${a.size.x.toFixed(0)} × ${a.size.y.toFixed(0)} × ${a.size.z.toFixed(0)} mm` + (state.scale !== 1 ? ` · scaled ${(state.scale * 100).toFixed(0)}%` : '');
@@ -1227,8 +1255,8 @@ function loadGeometry(geom, name, opts = {}) {
     kit: opts.kit || null, layout: opts.layout || null, plateIdx: opts.plateIdx || 0, origin: opts.origin || null, bedOverride: false });
   // Switching plates of the same 3MF keeps the colours you mapped and the fixes you picked.
   if (opts.keepMap && keep) Object.assign(state, keep);
-  if (state.colors && state.colors.length > 1 && !opts.keepMap) autoMap(state.colors);
-  state.openEdges = countOpenEdges(g);
+  if (state.colors && state.colors.length > 1 && !opts.keepMap) { autoMap(state.colors); if (state.kit) saveKitMap(); }
+  state.openEdges = opts.openEdges ?? countOpenEdges(g);
   cache.clear();
   document.getElementById('drop').classList.add('hidden');
   document.getElementById('fileinfo').classList.remove('hidden');
@@ -1246,6 +1274,27 @@ function loadGeometry(geom, name, opts = {}) {
 const TOWER = 52;   // the 45 mm prime tower plus its brim and a gap
 // 3MFs keep their parts' positions and the designer's orientation.
 const fixedLayout = () => !!(state.project || state.kit);
+// Each printer's colour-change tower and its priming line (from its start G-code).
+// The K1C primes inside its own START_PRINT, so there's no line to draw.
+const PRINTER_MARKS = {
+  ad5x: { tower: 45, brim: 3, line: [[50, 220], [200, 220]] },
+  u1: { tower: 30, brim: 5, line: [[85, 1], [185, 1]] },
+};
+const marks = () => PRINTER_MARKS[net.info?.printer] || { tower: 45, brim: 3, line: null };
+// A laid-out set: the first corner (back right, back left, front right, front left)
+// that no part is in. null = not a multi-colour set, or every corner has a part.
+function kitTowerSpot() {
+  if (!state.kit || !state.layout || !isMulti()) return null;
+  const m = marks(), tw = m.tower, pad = m.brim + 3;
+  const items = (state.layout[state.plateIdx] || []).map(it => { const o = state.kit.objects[it.o]; return [it.x, it.y, it.x + o.w, it.y + o.d]; });
+  const far = BED - tw - 6, near = 6;
+  for (const [x, y] of [[far, far], [near, far], [far, near + 6], [near, near + 6]]) {
+    const x0 = x - pad, y0 = y - pad, x1 = x + tw + pad, y1 = y + tw + pad;
+    if (!items.some(([a, b, c, d]) => c > x0 && a < x1 && d > y0 && b < y1)) return { x, y };
+  }
+  return null;
+}
+
 function towerSpot() {
   if (!isMulti() || fixedLayout() || !current) return null;
   const s = current.a.size, m = 4;
@@ -1332,11 +1381,13 @@ function getIssues() {
     if (odd && !odd.finishOk) {
       const alt = SLOTS.findIndex((s, i) => s.loaded && finish(s) === main && normMat(s.label) === normMat(SLOTS[used[0].slot]?.label) && i !== used[0].slot);
       issues.push({
-        id: 'finish', title: 'Mixed finishes, the top will look patchy',
-        detail: `${used[0].name} is ${main} but ${odd.name} is ${finish(SLOTS[odd.slot])}. ${alt >= 0 ? 'Use the same kind for both.' : `Load ${main} in another slot for a clean top.`}`,
+        id: 'finish', title: 'Mixed filament',
+        detail: `Silk and PLA don't always play well together (${used[0].name} is ${main}, ${odd.name} is ${finish(SLOTS[odd.slot])}). ${alt >= 0 ? 'Use the same kind for both.' : `Load ${main} in another slot to match.`}`,
         fix: alt >= 0 ? `${odd.name}: slot ${alt + 1}` : 'Print anyway',
         apply() { const prev = odd.slot; if (alt >= 0) odd.slot = alt; else odd.finishOk = true; return () => { odd.slot = prev; odd.finishOk = false; }; },
-        done: alt >= 0 ? `${odd.name} now uses slot ${alt + 1}` : 'Mixed finishes, printing anyway',
+        done: alt >= 0 ? `${odd.name} now uses slot ${alt + 1}` : 'Mixed filament, printing anyway',
+        // Always allowed: keep both slots as they are.
+        anyway: alt >= 0 ? { id: 'finish', apply() { odd.finishOk = true; return () => { odd.finishOk = false; }; }, done: 'Mixed filament, printing anyway' } : null,
       });
     }
   }
@@ -1376,6 +1427,7 @@ function getIssues() {
 
 function applyFix(issue) {
   const undo = issue.apply();
+  saveKitMap();   // a fix may have moved a colour to another slot
   state.applied.push({ id: issue.id, label: issue.done, undo });
   rebuild();
 }
@@ -1454,6 +1506,8 @@ function settings() {
     ...(state.project && !state.oneColour && !oneSpool() ? { project: state.project } : {}),
     // Beige placed it (a laid-out plate, or moved off a bumpy patch): print it right there.
     ...((state.origin || current?.g?.userData?.moved) && !state.project ? { keep_place: true } : {}),
+    // A laid-out set: the tower goes in the corner the parts leave free (drawn on the plate).
+    ...(kitTowerSpot() ? { tower_xy: [kitTowerSpot().x, kitTowerSpot().y] } : {}),
     nozzle_temperature: mat.nozzle,
     hot_plate_temp: mat.bed,
     // Sticking, on every goal: a slow, gentle first layer, then speed builds up over
@@ -1527,14 +1581,15 @@ function render() {
   } else if (isMulti()) {
     slots.className = 'cmaps';
     slots.replaceChildren(...state.colors.map(c => {
-      const sw = el('i'); sw.style.background = c.color || '#888';
+      // The spool it's mapped to, so it changes with the slot you pick.
+      const sw = el('i'); sw.style.background = colorFor(c);
       return el('div', { class: 'cmap' },
         el('div', { class: 'cname' }, sw, el('b', {}, c.name),
           state.usedTools && !state.usedTools.includes(c.tool) ? el('small', {}, 'not used by this model') : c.parts ? el('small', {}, c.parts) : ''),
         SLOTS.length < 2 ? '' : el('div', { class: 'cslots', style: `grid-template-columns:repeat(${SLOTS.length},1fr)` }, ...SLOTS.map((s, i) => {
           const dot = el('i'); dot.style.background = s.color;
           return el('button', { class: 'slot', 'aria-pressed': c.slot === i, title: s.loaded ? `Slot ${i + 1}: ${spoolName(i) || s.label}` : `Slot ${i + 1}: empty`,
-            onclick: () => { c.slot = i; rebuild(); } }, dot, `${i + 1} · ${s.loaded ? s.label : '—'}`);
+            onclick: () => { c.slot = i; saveKitMap(); if (state.kit) saveKit(true); rebuild(); } }, dot, `${i + 1} · ${s.loaded ? s.label : '—'}`);
         })));
     }));
   } else {
@@ -1579,7 +1634,8 @@ function render() {
   if (issues.length > 1) rows.push(el('button', { class: 'btn primary', onclick: fixAll }, issues.length === 2 ? 'Fix both' : `Fix all ${issues.length}`));
   for (const i of issues) rows.push(el('div', { class: 'check issue' },
     el('div', {}, el('div', { class: 't' }, i.title), el('div', { class: 'd' }, i.detail)),
-    el('button', { class: 'btn', onclick: () => applyFix(i) }, i.fix)));
+    el('div', { class: 'fixes' }, el('button', { class: 'btn', onclick: () => applyFix(i) }, i.fix),
+      i.anyway ? el('button', { class: 'linkbtn', onclick: () => applyFix(i.anyway) }, 'Print anyway') : '')));
   state.applied.forEach((f, idx) => rows.push(el('div', { class: 'check done' },
     el('div', {}, el('div', { class: 't' }, ico('check'), f.label),
       f.id === 'supports' ? el('div', { class: 'd' }, (p => `${p.label} · top gap ${p.support_top_z_distance} mm · side ${p.support_object_xy_distance} mm · ${p.support_interface_top_layers} interface layers`)(supportPlan())) : ''),
@@ -1618,6 +1674,14 @@ function render() {
   checks.replaceChildren(...rows);
 
   const est = estimate(), goal = GOALS[state.goal];
+  // A set: lots of small parts print far slower than their plastic suggests, so use
+  // real slicer timing (1 and 6 parts) times the parts on this plate.
+  let kitNote = '';
+  if (state.kit && state.layout && net.server && net.info?.printer) {
+    const t = kitTimingNow(state.kit, net.info.printer);
+    if (t) est.secs = t.base + t.per * kitWork(state.kit, state.layout[state.plateIdx] || []);
+    else kitNote = ' · timing it…';
+  }
   const prep = prepTime(), factor = timingModel().factor || 1;
   const sliced = state.lastSlice && state.lastSlice.key === sliceKey() ? state.lastSlice.secs : null;
   const pinfo = net.info?.printers.find(p => p.id === net.info.printer);
@@ -1626,7 +1690,7 @@ function render() {
   const big = el('dd', { title: 'Getting ready: ' + prepLabel(prep) }, fmtTime((sliced ?? est.secs) * factor + prep.secs));
   sum.replaceChildren(el('dt', {}, sliced ? 'Total time, sliced' : 'Total time, estimate'), big,
     el('dd', { class: 'facts' }, [pinfo && `${shortName(pinfo.label)} ${NOZ()} mm`, what, `~${est.grams.toFixed(0)} g`].filter(Boolean).join(' · ')),
-    el('dd', { class: 'facts' }, `${goal.label} ${goal.layer} mm · ${fmtTime(prep.secs)} warm-up`));
+    el('dd', { class: 'facts' }, `${goal.label} ${goal.layer} mm · ${fmtTime(prep.secs)} warm-up${sliced ? '' : kitNote}`));
   printBtn.disabled = false;
   printBtn.textContent = issues.length ? 'Print it anyway' : 'Slice it';
 }
@@ -1767,6 +1831,7 @@ async function rememberFiles(files) {
   if (!files.length || total > RECENT_BYTES) return;
   try {
     const name = files.map(f => f.name).join(' + ');
+    try { localStorage.setItem('beige-open', name); } catch {}
     const entry = { name, at: Date.now(), files: await Promise.all(files.map(async f => ({ name: f.name, data: await f.arrayBuffer() }))) };
     const list = await recentAll(), db = await recentDB();
     const tx = db.transaction('recent', 'readwrite'), st = tx.objectStore('recent');
@@ -1968,9 +2033,65 @@ async function load3mf(file) {
   for (const o of objects) { const base = o.text || o.name; seen[base] = (seen[base] || 0) + 1; o.label = seen[base] > 1 ? `${base} (${seen[base]})` : base; }
   const kit = { file: file.name, objects, colors, notes, toolCount: colors.length, plates: Math.max(1, ...objects.map(o => o.plate)) };
   showPlate(kit, null, 0);
+  if (loadKitSave(kit)) { relayoutKit(); showMsg('Loaded your saved counts for this file.'); }
+}
+
+// ---------- Save: counts, split and colour picks, per file ----------
+const kitKey = o => `${o.plate}|${o.text || o.name}`;
+const kitSaves = () => { try { return JSON.parse(localStorage.getItem('beige-kits') || '{}'); } catch { return {}; } };
+function saveKit(quiet) {
+  const kit = state.kit;
+  if (!kit) return;
+  saveKitMap();
+  const all = kitSaves();
+  all[kit.file] = {
+    counts: Object.fromEntries(kit.objects.filter(o => o.count).map(o => [kitKey(o), o.count])),
+    split: kit.split ? { n: kit.split.n, est: kit.split.est || null } : null,
+    maps: kit.maps || {}, at: Date.now(),
+  };
+  try { localStorage.setItem('beige-kits', JSON.stringify(all)); } catch (e) { if (!quiet) showMsg(`Couldn't save: ${e.message}`); return; }
+  if (quiet) return;
+  const b = D('kitsave'); if (b) { b.textContent = 'Saved'; setTimeout(() => { if (D('kitsave')) D('kitsave').textContent = 'Save'; }, 1500); }
+}
+function loadKitSave(kit) {
+  const sv = kitSaves()[kit.file];
+  if (!sv) return false;
+  kit.objects.forEach(o => { o.count = sv.counts[kitKey(o)] || 0; });
+  if (!kit.objects.some(o => o.count)) { kit.objects.forEach(o => { o.count = o.plate === 1 ? 1 : 0; }); return false; }
+  kit.maps = sv.maps || {};
+  const m = kit.maps[net.info?.printer];
+  if (m) kit.colors.forEach((c, k) => { c.slot = m[k] ?? c.slot; });
+  if (sv.split) { splitShares(kit, sv.split.n); if (sv.split.est) kit.split.est = sv.split.est; }
+  kitBuilt = null;   // redraw the boxes with the saved numbers
+  return true;
 }
 
 // Faces of several parts in one geometry, with the colour of each face.
+// Each part of a set is checked once (overhangs, open edges) and kept on the part.
+function kitObjAnalysis(kit, i) {
+  const o = kit.objects[i];
+  if (!o.an) {
+    const { g } = mergeParts(o.parts.map(p => ({ pos: p.pos, tool: p.tool })), kit.colors);
+    g.computeBoundingBox();
+    o.an = { ...analyze(g), open: countOpenEdges(g) };
+  }
+  return o.an;
+}
+// The plate's check, put together from its parts' checks, in the same face order as showPlate.
+function kitPlateAnalysis(g) {
+  const items = state.layout[state.plateIdx] || [];
+  const ans = items.map(it => kitObjAnalysis(state.kit, it.o));
+  const faces = g.attributes.position.count / 3;
+  if (ans.reduce((n, a) => n + a.flags.length, 0) !== faces) return null;
+  const flags = new Uint8Array(faces);
+  const sum = { area: 0, overhang: 0, flatOverhang: 0, smallOverhang: 0, roundOverhang: 0, contact: 0, volume: 0 };
+  let at = 0;
+  for (const a of ans) { flags.set(a.flags, at); at += a.flags.length; for (const k in sum) sum[k] += a[k]; }
+  if (!g.boundingBox) g.computeBoundingBox();
+  const size = new THREE.Vector3(); g.boundingBox.getSize(size);
+  return { ...sum, size, flags };
+}
+
 function mergeParts(list, colors) {
   const total = list.reduce((n, p) => n + p.pos.length, 0);
   const pos = new Float32Array(total), faceTool = new Uint8Array(total / 9);
@@ -1988,37 +2109,60 @@ function mergeParts(list, colors) {
 
 // ---------- 3MF kits: how many of each, laid out over as many plates as it takes ----------
 // layout null = the designer's own first plate, untouched.
-const KIT_GAP = 4, KIT_EDGE = 6;
+const KIT_GAP = 4, KIT_EDGE = 6, KIT_FRONT = 12;
 function layoutKit(kit, cap = Infinity, counts = kitCounts(kit)) {
-  const items = [];
-  counts.forEach((c, i) => { for (let n = 0; n < c; n++) items.push(i); });
-  // Tallest-first rows (deepest first), so rows pack tightly.
-  items.sort((a, b) => kit.objects[b].d - kit.objects[a].d || a - b);
-  const multi = kit.colors.length > 1;
-  const lo = KIT_EDGE, hi = BED - KIT_EDGE;
-  // Keep the back-right corner free for the colour-change tower.
-  const towerX = BED - TOWER - 8, towerY = BED - TOWER - 8;
-  const plates = [];
-  let plate = [], x = lo, y = lo, rowD = 0;
-  for (const i of items) {
-    const o = kit.objects[i];
-    for (;;) {
-      const rowEnd = multi && y + Math.max(rowD, o.d) > towerY ? towerX : hi;
-      if (plate.length < cap && x + o.w <= rowEnd && y + o.d <= hi && bumpy(x, y, o.w, o.d)) { x += 2; continue; }   // bumpy here: try a bit further on
-      if (plate.length < cap && x + o.w <= rowEnd && y + o.d <= hi) { plate.push({ o: i, x, y }); x += o.w + KIT_GAP; rowD = Math.max(rowD, o.d); break; }
-      if (x > lo && plate.length < cap) { y += rowD + KIT_GAP; x = lo; rowD = 0; continue; }       // next row
-      if (plate.length) { plates.push(plate); plate = []; x = lo; y = lo; rowD = 0; continue; }  // next plate
-      plate.push({ o: i, x, y }); plates.push(plate); plate = []; x = lo; y = lo; rowD = 0; break;  // too big: alone
-    }
-  }
-  if (plate.length) plates.push(plate);
+  const plates = packKit(kit, counts, Infinity);
   // Spread evenly (116 on 2 plates = 58 + 58, not 96 + 20), so one bad first
   // layer never costs most of the set.
   if (cap === Infinity && plates.length > 1) {
-    const even = layoutKit(kit, Math.ceil(items.length / plates.length), counts);
-    if (even.length === plates.length) return even;
+    const n = plates.reduce((t, pl) => t + pl.length, 0);
+    const even = packKit(kit, counts, Math.ceil(n / plates.length));
+    if (even.length === plates.length) {
+      // Same sizes, but every item spread over the plates (as a split between printers).
+      const sizes = Object.fromEntries(even.map((pl, k) => [k, pl.length]));
+      const per = shareOut(kit, counts, sizes);
+      const spread = even.map((pl, k) => packKit(kit, per[k], Infinity));
+      const out = spread.every(l => l.length === 1) ? spread.map(l => l[0]) : even;
+      out.tooBig = plates.tooBig;
+      return out;
+    }
   }
   return plates;
+}
+// Shelf packing, first fit: deepest items first, each one onto the first plate (and
+// row) with room, so smaller items fill plates before a new one starts. Items bigger
+// than the bed are left out and listed in .tooBig.
+function packKit(kit, counts, cap) {
+  const items = kitOrder(kit, counts);
+  const multi = kit.colors.length > 1;
+  // Front rows start further back: the U1 draws its priming line along the front edge (y 1, x 85-185).
+  const lo = KIT_EDGE, hi = BED - KIT_EDGE, front = KIT_FRONT;
+  // Keep the back-right corner free for the colour-change tower.
+  const towerX = BED - TOWER - 8, towerY = BED - TOWER - 8;
+  const plates = [], tooBig = new Set();
+  // Try to put object o on plate P (with its own row cursor); true if it went on.
+  const tryPlace = (P, i) => {
+    const o = kit.objects[i];
+    if (P.items.length >= cap) return false;
+    for (;;) {
+      const rowEnd = multi && P.y + Math.max(P.rowD, o.d) > towerY ? towerX : hi;
+      if (P.x + o.w <= rowEnd && P.y + o.d <= hi && bumpy(P.x, P.y, o.w, o.d)) { P.x += 2; continue; }   // bumpy here: try a bit further on
+      if (P.x + o.w <= rowEnd && P.y + o.d <= hi) { P.items.push({ o: i, x: P.x, y: P.y }); P.x += o.w + KIT_GAP; P.rowD = Math.max(P.rowD, o.d); return true; }
+      if (P.x > lo && P.y + P.rowD + KIT_GAP + o.d <= hi) { P.y += P.rowD + KIT_GAP; P.x = lo; P.rowD = 0; continue; }   // next row
+      return false;
+    }
+  };
+  for (const i of items) {
+    const o = kit.objects[i];
+    if (o.w > hi - lo || o.d > hi - front) { tooBig.add(o.label); continue; }
+    // Plates are copies of their cursor, so a failed try on one plate leaves it as it was.
+    let done = false;
+    for (const P of plates) { const T = { ...P, items: P.items }; if (tryPlace(T, i)) { Object.assign(P, T); done = true; break; } }
+    if (!done) { const P = { items: [], x: lo, y: front, rowD: 0 }; if (tryPlace(P, i)) plates.push(P); else tooBig.add(o.label); }
+  }
+  const out = plates.map(P => P.items);
+  out.tooBig = [...tooBig];
+  return out;
 }
 
 function showPlate(kit, layout, idx) {
@@ -2034,7 +2178,8 @@ function showPlate(kit, layout, idx) {
   // Laid out by Beige: remember where, so it prints right there.
   let origin = null;
   if (layout) { origin = [Infinity, Infinity]; const pa = g.attributes.position.array; for (let k = 0; k < pa.length; k += 3) { if (pa[k] < origin[0]) origin[0] = pa[k]; if (pa[k + 1] < origin[1]) origin[1] = pa[k + 1]; } }
-  loadGeometry(g, name, { origin, colors: kit.colors, faceTool, notes: kit.notes, toolCount: kit.toolCount, kit, layout, plateIdx: idx, keepMap: !!state.kit && state.kit === kit });
+  const openEdges = layout ? layout[idx].reduce((n, it) => n + kitObjAnalysis(kit, it.o).open, 0) : undefined;
+  loadGeometry(g, name, { origin, colors: kit.colors, faceTool, notes: kit.notes, toolCount: kit.toolCount, kit, layout, plateIdx: idx, keepMap: !!state.kit && state.kit === kit, openEdges });
 }
 
 // Every count to 0, ready to type a fresh list.
@@ -2057,9 +2202,25 @@ function setKitCount(i, n) {
 function relayoutKit() {
   const kit = state.kit;
   if (!kit) return;
+  saveKit(true);   // counts, split and colours survive a refresh
   const layout = layoutKit(kit);
+  const big = layout.tooBig || [];
+  if (big.length) showMsg(`${big.join(', ')} ${big.length > 1 ? 'are' : 'is'} bigger than this printer's bed (${BED} mm), so ${big.length > 1 ? 'they are' : 'it is'} left out. Set ${big.length > 1 ? 'them' : 'it'} to 0, or print ${big.length > 1 ? 'them' : 'it'} on a bigger printer.`);
+  else showMsg('');
   if (!layout.length) { showMsg(kit.split ? 'This printer has nothing to print in the split. Give it some, or pick another printer at the top.' : 'Pick at least one part to print.'); return; }
   showPlate(kit, layout, Math.min(state.plateIdx || 0, layout.length - 1));
+}
+
+// Each printer keeps its own colour picks for a set (kit.maps[printer] = slot per colour).
+function saveKitMap() {
+  const kit = state.kit, pid = net.info?.printer;
+  if (kit && pid) (kit.maps ||= {})[pid] = kit.colors.map(c => c.slot);
+}
+function restoreKitMap(pid) {
+  const kit = state.kit, m = kit.maps?.[pid];
+  if (m) { kit.colors.forEach((c, k) => { c.slot = m[k] ?? c.slot; }); kit.needMap = null; }
+  else kit.needMap = pid;   // matched to its spools once they're read
+  state.lastSlice = null;
 }
 
 // ---------- split a set between printers ----------
@@ -2076,20 +2237,30 @@ function setUpPrinters() {
   const ids = (net.fleet || []).map(r => r.printer);
   return (net.info?.printers || []).filter(p => ids.includes(p.id));
 }
-// Share every part out so each printer gets its number and each letter is spread
-// in the same proportion (A 20 on a 64/52 split: 11 and 9).
-function splitShares(kit, n) {
-  const pids = Object.keys(n).filter(p => n[p] > 0);
-  const share = Object.fromEntries(Object.keys(n).map(p => [p, kit.objects.map(() => 0)]));
-  const got = Object.fromEntries(pids.map(p => [p, 0]));
-  const order = kit.objects.map((o, i) => i).sort((a, b) => kit.objects[b].count - kit.objects[a].count);
-  for (const i of order) for (let c = 0; c < kit.objects[i].count; c++) {
+const kitOrder = (kit, counts = kit.objects.map(o => o.count)) => {
+  const items = [];
+  counts.forEach((c, i) => { for (let n = 0; n < c; n++) items.push(i); });
+  return items.sort((a, b) => kit.objects[b].d - kit.objects[a].d || a - b);
+};
+// Share items out so each group (a plate, or a printer) gets its number and every
+// item is spread in the same proportion (A 20 over 58/58: 10 and 10). Plates on one
+// printer and a split between printers use this same rule, so they group alike.
+// sizes: {group: how many}; returns {group: [count per object]}.
+function shareOut(kit, counts, sizes) {
+  const ids = Object.keys(sizes), live = ids.filter(g => sizes[g] > 0);
+  const share = Object.fromEntries(ids.map(g => [g, counts.map(() => 0)]));
+  const got = Object.fromEntries(ids.map(g => [g, 0]));
+  const order = counts.map((c, i) => i).sort((a, b) => counts[b] - counts[a] || a - b);
+  for (const i of order) for (let c = 0; c < counts[i]; c++) {
     let best = null, room = -Infinity;
-    for (const p of pids) { const r = (n[p] - got[p]) / n[p]; if (n[p] - got[p] > 0 && r > room) { room = r; best = p; } }
-    if (!best) best = pids[0];
+    for (const g of live) { const r = (sizes[g] - got[g]) / sizes[g]; if (sizes[g] - got[g] > 0 && r > room) { room = r; best = g; } }
+    if (!best) best = live[0] ?? ids[0];
     share[best][i]++; got[best]++;
   }
-  kit.split = { n, share };
+  return share;
+}
+function splitShares(kit, n) {
+  kit.split = { n, share: shareOut(kit, kit.objects.map(o => o.count), n) };
 }
 // The counts changed: keep each printer's part of the total the same.
 function scaleShares(kit) {
@@ -2116,14 +2287,43 @@ function setSplitCount(kit, pid, v) {
   relayoutKit();
 }
 // Time a small test plate on each printer, then split so they all finish together.
-async function evenSplit(kit) {
-  const pids = Object.keys(kit.split.n), total = kitTotal(kit);
+// Real slicer time for a set on one printer: slice 1 and 6 of its most-used part,
+// so time ≈ base + per × parts. Kept per printer and goal; a repeat call waits on the same slices.
+function kitTiming(kit, pid) {
+  const key = pid + '|' + state.goal;
+  kit.timing ||= {};
+  if (!kit.timing[key]) {
+    kit.timing[key] = (async () => {
+      const t1 = await kitSliceTime(kit, pid, 1), t6 = await kitSliceTime(kit, pid, 6);
+      const per = Math.max(1, (t6 - t1) / 5);
+      return { per, base: Math.max(0, t1 - per) };
+    })();
+    kit.timing[key].then(v => { kit.timing[key].value = v; }, () => { delete kit.timing[key]; });
+  }
+  return kit.timing[key];
+}
+// Its value once known (null while slicing); starts the slicing if needed, then redraws.
+function kitTimingNow(kit, pid) {
+  const pr = kitTiming(kit, pid);
+  if (pr.value) return pr.value;
+  if (!pr.waiting) { pr.waiting = true; pr.then(() => { if (state.kit === kit) render(); }, () => {}); }
+  return null;
+}
+// How much work one of object i is next to the timed (most-used) object, by surface
+// area: a part twice the area takes about twice as long. 1 for the timed part itself.
+const kitBig = kit => kit.objects.reduce((b, o, i) => o.count > kit.objects[b].count ? i : b, 0);
+function kitWeight(kit, i) {
+  const big = kitObjAnalysis(kit, kitBig(kit)).area || 1;
+  return (kitObjAnalysis(kit, i).area || big) / big;
+}
+const kitWork = (kit, items) => items.reduce((t, it) => t + kitWeight(kit, it.o ?? it), 0);
+async function kitSliceTime(kit, pid, k) {
   const big = kit.objects.reduce((b, o, i) => o.count > kit.objects[b].count ? i : b, 0);
   const plate = k => { const o = kit.objects[big], list = [];
     for (let j = 0; j < k; j++) for (const pt of o.parts) list.push({ pos: pt.pos, tool: pt.tool, dx: 10 + (j % 3) * (o.w + KIT_GAP), dy: 10 + Math.floor(j / 3) * (o.d + KIT_GAP) });
     return mergeParts(list, kit.colors); };
-  const s = { ...settings() }; delete s.keep_place; delete s.project;
-  const time = async (pid, k) => {
+  const s = { ...settings() }; delete s.keep_place; delete s.project; delete s.tower_xy;
+  {
     const p = net.info.printers.find(x => x.id === pid), { g, faceTool } = plate(k);
     const headers = { 'Content-Type': 'application/octet-stream' };
     let body, ss = s;
@@ -2138,23 +2338,29 @@ async function evenSplit(kit) {
     headers['X-Settings'] = b64(JSON.stringify(ss));
     const j = await api(`/api/slice?printer=${pid}&name=timing.stl`, { method: 'POST', headers, body });
     return j.stats.time || 0;
-  };
+  }
+}
+
+async function evenSplit(kit) {
+  const pids = Object.keys(kit.split.n), count = kitTotal(kit);
+  // Solve in work (big parts count for more), then turn it back into parts: every
+  // printer gets the same mix of items, so its share of the work is its share of the parts.
+  const total = kit.objects.reduce((t, o, i) => t + o.count * kitWeight(kit, i), 0);
   dlgShow({ title: 'Timing each printer…', note: 'Slicing a small test plate on each one, to see how fast it is with this part.', buttons: [], busy: true });
   try {
     const sp = {};
-    for (const pid of pids) {
-      const t1 = await time(pid, 1), t6 = await time(pid, 6);
-      const per = Math.max(1, (t6 - t1) / 5);
-      sp[pid] = { per, base: Math.max(0, t1 - per) };
-    }
+    for (const pid of pids) sp[pid] = await kitTiming(kit, pid);
     // All finish at the same moment T: n = (T - base) / per, and the n add up to the total.
     const T = (total + pids.reduce((t, p) => t + sp[p].base / sp[p].per, 0)) / pids.reduce((t, p) => t + 1 / sp[p].per, 0);
-    const n = {}; let left = total;
-    pids.forEach(p => { n[p] = Math.max(0, Math.round((T - sp[p].base) / sp[p].per)); left -= n[p]; });
-    while (left !== 0) { const p = pids.reduce((a, b) => (left > 0 ? sp[a].base + sp[a].per * n[a] < sp[b].base + sp[b].per * n[b] : sp[a].base + sp[a].per * n[a] > sp[b].base + sp[b].per * n[b]) ? a : b);
-      if (left < 0 && n[p] === 0) break; n[p] += Math.sign(left); left -= Math.sign(left); }
-    splitShares(kit, n);
-    kit.split.est = Object.fromEntries(pids.map(p => [p, sp[p].base + sp[p].per * n[p]]));
+    // Work each printer takes (not rounded: it's turned into whole parts below).
+    const n = {};
+    pids.forEach(p => { n[p] = Math.max(0, (T - sp[p].base) / sp[p].per); });
+    const sumN = pids.reduce((t, p) => t + n[p], 0) || 1;
+    pids.forEach(p => { n[p] *= total / sumN; });   // a printer too slow to help at all gets 0; the rest share it all
+    const work = { ...n }, parts = {}; let rest = count;
+    pids.forEach((p, k) => { parts[p] = k === pids.length - 1 ? rest : Math.round(n[p] * count / (total || 1)); rest -= parts[p]; });
+    splitShares(kit, parts);
+    kit.split.est = Object.fromEntries(pids.map(p => [p, sp[p].base + sp[p].per * work[p]]));
     dlg.close();
     relayoutKit();
   } catch (e) {
@@ -2180,8 +2386,10 @@ function renderSplit(kit) {
     num.onchange = () => setSplitCount(kit, p.id, +num.value);
     const est = kit.split?.est?.[p.id];
     const one = kit.colors.length > 1 && (p.slots || 1) < kit.colors.length;
+    const m = p.id === cur ? kit.colors.map(c => c.slot) : kit.maps?.[p.id];
+    const dots = !one && kit.colors.length > 1 ? el('small', {}, ' ', m ? m.map(sl => `slot ${sl + 1}`).join(' + ') : 'colours: pick on show') : '';
     return el('div', { class: 'splitrow' + (p.id === cur ? ' cur' : '') },
-      el('label', {}, tick, ' ', shortName(p.label), one ? el('small', {}, ' one colour') : ''),
+      el('label', {}, tick, ' ', shortName(p.label), one ? el('small', {}, ' one colour') : dots),
       num, el('span', { class: 'dims' }, est ? '~' + fmtTime(est) : ''),
       p.id === cur ? el('span', { class: 'dims' }, 'shown') : el('button', { class: 'linkbtn', onclick: () => switchPrinter(p.id) }, 'show'));
   });
@@ -2228,6 +2436,7 @@ function renderKit() {
       })));
     }
     box.replaceChildren(el('div', { class: 'kithead' }, el('b', {}, 'How many of each?'), el('span', { class: 'dims', id: 'kittotal' }),
+        el('button', { class: 'linkbtn', id: 'kitsave', onclick: saveKit, title: 'Keep these counts, the split and colours for this file' }, 'Save'),
         el('button', { class: 'linkbtn', onclick: clearKit }, 'Clear all')),
       ...rows, el('div', { class: 'kitsplit', id: 'kitsplit' }), el('div', { class: 'kitnav', id: 'kitnav' }),
       el('button', { class: 'btn', id: 'kitall', onclick: sliceAllPlates }), el('p', { class: 'note', id: 'kitnote' }));
@@ -2317,6 +2526,7 @@ async function sample(kind) {
 const fileInput = document.getElementById('file');
 document.getElementById('pick').onclick = () => fileInput.click();
 document.getElementById('change').onclick = () => {
+  try { localStorage.removeItem('beige-open'); } catch {}
   document.getElementById('drop').classList.remove('hidden');
   document.getElementById('fileinfo').classList.add('hidden');
   D('kit').hidden = true;
@@ -2416,6 +2626,7 @@ async function refreshInfo() {
     // A different bed: redraw it, check the model again and lay plates out again.
     if (p && net.bedPid !== p.id) { net.bedPid = p.id; loadBedMap(); }
     else if (p && state.kit?.split && net.kitPid !== p.id) relayoutKit();
+    if (p && state.kit && net.kitPid !== p.id) restoreKitMap(p.id);
     if (p) net.kitPid = p.id;
     if (p && applyBed(p.bed)) {
       if (state.kit && state.layout) relayoutKit();
@@ -2448,6 +2659,7 @@ async function refreshStatus() {
     const changed = JSON.stringify(live) !== JSON.stringify(SLOTS);
     SLOTS.splice(0, SLOTS.length, ...live);
     net.live = true; net.livePid = net.info?.printer;
+    if (state.kit && state.kit.needMap === net.livePid) { state.kit.needMap = null; autoMap(state.kit.colors); saveKitMap(); rebuild(); }
     if (state.slot >= SLOTS.length) state.slot = 0;
     if (changed && !SLOTS[state.slot].loaded) { const f = SLOTS.findIndex(s => s.loaded); if (f >= 0) state.slot = f; }
   } else { net.live = false; showMySpools(); }
@@ -2746,7 +2958,7 @@ async function sendJob(s, start = true) {
     try {
       await postJSON(`/api/job/${job.job}/send`, { start: false, level: state.start.bed === 'normal', flow: !!state.start.flow, slots });
       dlgShow({ title: 'Saved on the printer', pairs: [['File', job.filename]],
-        note: 'When the printer is free, start it from its screen (Files). It may ask which slot feeds each colour. ' +
+        note: 'When the printer is free, start it from its screen (Files). It asks which slot feeds each colour. ' +
           "The quick bed check, soak and park are in the file already. The printer's own whole-bed check and flow calibration are picked on its screen.",
         buttons: [closeBtn('Done')] });
     } catch (e) {
@@ -3319,7 +3531,17 @@ D('psave').onclick = async () => {
 };
 
 render();
-refreshInfo();
+Promise.resolve(refreshInfo()).finally(reopenLast);
+// A refresh opens the file that was open (from the recent files), with its saved counts.
+async function reopenLast() {
+  let name = null;
+  try { name = localStorage.getItem('beige-open'); } catch {}
+  if (!name || state.base) return;
+  try {
+    const r = (await recentAll()).find(x => x.name === name);
+    if (r) await loadFile(r.files.map(f => new File([f.data], f.name)));
+  } catch {}
+}
 window.__app = { state, sample, fixAll, loadFile, getIssues: () => state.base ? getIssues() : [], geometry: () => current && current.g, supportPlan: () => supportPlan() };
 document.getElementById('boot')?.remove();
 </script>

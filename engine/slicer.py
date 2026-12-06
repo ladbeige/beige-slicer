@@ -68,7 +68,7 @@ def use_bundled(printers):
         for k in ("machine", "process"):
             if b.get(k):
                 s[k] = b[k]
-        for k in ("machine_overrides", "bed_temps"):
+        for k in ("machine_overrides", "bed_temps", "nozzle_temps"):
             if b.get(k):
                 s[k] = {**(s.get(k) or {}), **b[k]}
         if b.get("drop_keys"):
@@ -365,6 +365,11 @@ def slice_parts(printer, parts, settings, materials, workdir, project=None, scal
             # Every bed type, so it applies whichever plate the profile picks.
             for plate in ("cool", "eng", "hot", "textured", "textured_cool"):
                 f[f"{plate}_plate_temp"] = f[f"{plate}_plate_temp_initial_layer"] = [str(bed)]
+        # Our own nozzle temperature for this material, if set (AD5X PLA: 230, fewer thin
+        # lines and snags than Flashforge's 210).
+        noz = (s.get("nozzle_temps") or {}).get(mat_key)
+        if noz:
+            f["nozzle_temperature"] = f["nozzle_temperature_initial_layer"] = [str(noz)]
         # Temperatures picked by hand (the /print "Temps" button) win over everything.
         if settings.get("nozzle_temp"):
             f["nozzle_temperature"] = f["nozzle_temperature_initial_layer"] = [str(int(settings["nozzle_temp"]))]
@@ -438,8 +443,12 @@ def slice_parts(printer, parts, settings, materials, workdir, project=None, scal
             # fix_tower still moves it if a part is in the way).
             bw, bd = (printer.get("bed") or [220, 220])[:2]
             tw = float(_first(process.get("prime_tower_width")) or 35)
-            process["wipe_tower_x"] = [f"{bw - tw - 6:g}"]
-            process["wipe_tower_y"] = [f"{bd - tw - 6:g}"]
+            # The app can say where (a corner the parts leave free); else back right.
+            spot = settings.get("tower_xy")
+            tx, ty = (float(spot[0]), float(spot[1])) if spot else (bw - tw - 6, bd - tw - 6)
+            tx, ty = min(max(tx, 2), bw - tw - 2), min(max(ty, 2), bd - tw - 2)
+            process["wipe_tower_x"] = [f"{tx:g}"]
+            process["wipe_tower_y"] = [f"{ty:g}"]
             (work / "process.json").write_text(json.dumps(process, indent=1), encoding="utf-8")
         cmd += ["--arrange", "0" if keep else "1", "--orient", "0", "--ensure-on-bed", "--slice", "1" if copies > 1 else "0",
                 "--outputdir", "out", *models]

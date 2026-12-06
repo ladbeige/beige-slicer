@@ -134,7 +134,11 @@ class Flashforge:
         # slot: one dict, or a list with one entry per colour in the model:
         # {"tool": 0-based colour, "slot": IFS slot 1-4, "material", "color" (spool), "toolColor" (model)}
         slots = slot if isinstance(slot, list) else ([dict(slot, tool=0)] if slot else [])
-        if slots:
+        if not start:
+            # Saved, not started: no colour choices, so the printer asks for them
+            # when you start the file from its screen.
+            pass
+        elif slots:
             mapping = [{
                 "toolId": int(x.get("tool", i)),
                 "slotId": int(x["slot"]),
