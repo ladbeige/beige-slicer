@@ -143,6 +143,304 @@ def _plates(f):
         p for p in ("supertack",) if f"{p}_plate_temp" in f)
 
 
+# ---- what the machine profile says about the printer (bed shape, limits, ...) ----
+
+def _num(v):
+    """First number in a value (list, "200", 200), or None for blank, 0, "50%" or junk."""
+    v = _first(v)
+    try:
+        n = float(v)
+    except (TypeError, ValueError):
+        return None
+    return n if n > 0 else None
+
+
+def _fmt(n):
+    return str(int(n)) if abs(n - round(n)) < 1e-9 else f"{n:g}"
+
+
+def _points(v):
+    """["0x0", "20x0"] or "0x0,20x0" -> [(0.0, 0.0), (20.0, 0.0)]."""
+    items = v if isinstance(v, list) else str(v or "").split(",")
+    out = []
+    for it in items:
+        m = re.fullmatch(r"\s*(-?[\d.]+)\s*x\s*(-?[\d.]+)\s*", str(it))
+        if m:
+            out.append((float(m.group(1)), float(m.group(2))))
+    return out
+
+
+def _strip_templates(text):
+    """G-code without comments and without lines inside {if ...}{endif} blocks
+    (those only run for some prints, so they say nothing about the usual path)."""
+    out, depth = [], 0
+    for raw in (text or "").split("\n"):
+        line = raw.split(";")[0].strip()
+        if not line:
+            continue
+        if line.startswith("{"):
+            if re.match(r"\{\s*if\b", line):
+                depth += 1
+            elif re.match(r"\{\s*endif\b", line):
+                depth = max(0, depth - 1)
+            if "{" in line and "}" not in line:
+                depth += 1          # a multi-line {...} script block
+            continue
+        if line.startswith("}"):
+            depth = max(0, depth - 1)
+            continue
+        if depth == 0:
+            out.append(line)
+    return out
+
+
+def _prime_segments(start):
+    """Printing lines in the start G-code (the purge line), as [x0, y0, x1, y1].
+    A move with {..} or [..] in it leaves us not knowing where the head is, until
+    the next move that sets both X and Y."""
+    x = y = None
+    rel = False          # G91
+    rel_e = False        # M83
+    last_e = 0.0
+    segs = []
+    for raw in (start or "").split("\n"):
+        line = raw.split(";")[0].strip()
+        if not line:
+            continue
+        word = line.split()[0].upper()
+        if word == "G90":
+            rel = False
+        elif word == "G91":
+            rel = True
+        elif word == "M82":
+            rel_e = False
+        elif word == "M83":
+            rel_e = True
+        elif word == "G92":
+            m = re.search(r"\bE(-?[\d.]+)", line)
+            if m:
+                last_e = float(m.group(1))
+        elif word in ("G0", "G1", "G2", "G3"):
+            if "{" in line or "[" in line:
+                x = y = None
+                continue
+            v = dict(re.findall(r"\b([XYE])(-?[\d.]+)", line))
+            if rel:
+                x = y = None
+                continue
+            nx = float(v["X"]) if "X" in v else x
+            ny = float(v["Y"]) if "Y" in v else y
+            e_up = False
+            if "E" in v:
+                e = float(v["E"])
+                e_up = e > 0 if rel_e else e > last_e
+                if not rel_e:
+                    last_e = e
+            # Only a straight move that pushes filament and goes somewhere is a printed line.
+            if word in ("G0", "G1") and e_up and None not in (x, y, nx, ny) and (nx, ny) != (x, y):
+                segs.append([x, y, nx, ny])
+            x, y = nx, ny
+        elif word == "G28":
+            x = y = None
+    # Merge segments that carry on in a straight line.
+    merged = []
+    for s in segs:
+        if merged:
+            p = merged[-1]
+            if abs(p[2] - s[0]) < 0.01 and abs(p[3] - s[1]) < 0.01:
+                dx1, dy1, dx2, dy2 = p[2] - p[0], p[3] - p[1], s[2] - s[0], s[3] - s[1]
+                if abs(dx1 * dy2 - dy1 * dx2) < 0.01 * max(1.0, abs(dx1) + abs(dy1)) and dx1 * dx2 + dy1 * dy2 > 0:
+                    p[2], p[3] = s[2], s[3]
+                    continue
+        merged.append(list(s))
+    return merged
+
+
+def _derive(machine, process, printer):
+    """Everything Beige wants to know about the printer, from flattened profiles.
+    Coordinates are relative to the bed's min corner."""
+    pa = _points(machine.get("printable_area")) or [(0.0, 0.0), (220.0, 0.0), (220.0, 220.0), (0.0, 220.0)]
+    ox, oy = min(p[0] for p in pa), min(p[1] for p in pa)
+    w, d = max(p[0] for p in pa) - ox, max(p[1] for p in pa) - oy
+    rel = [[round(px - ox, 3), round(py - oy, 3)] for px, py in pa]
+    corners = {(0.0, 0.0), (w, 0.0), (w, d), (0.0, d)}
+    rect = len(pa) == 4 and {(round(a, 2), round(b, 2)) for a, b in rel} == {(round(a, 2), round(b, 2)) for a, b in corners}
+    keep = []
+    ex = _points(machine.get("bed_exclude_area"))
+    if len(ex) >= 2:
+        x0, y0, x1, y1 = min(p[0] for p in ex), min(p[1] for p in ex), max(p[0] for p in ex), max(p[1] for p in ex)
+        if x1 - x0 > 0.01 and y1 - y0 > 0.01:
+            keep.append([round(x0 - ox, 3), round(y0 - oy, 3), round(x1 - ox, 3), round(y1 - oy, 3)])
+    tw = _num(process.get("prime_tower_width")) or 35.0
+    try:
+        brim = float(_first(process.get("prime_tower_brim_width")))
+    except (TypeError, ValueError):
+        brim = -1.0
+    if brim < 0:
+        brim = 3.0
+    prime = [[round(a - ox, 3), round(b - oy, 3), round(c - ox, 3), round(e - oy, 3)]
+             for a, b, c, e in _prime_segments(machine.get("machine_start_gcode"))]
+    flavor = str(_first(machine.get("gcode_flavor")) or "marlin")
+    opts = printer.get("start_options") or {}
+    end_text = machine.get("machine_end_gcode") or ""
+    end_lines = _strip_templates(end_text)
+    park = bool(opts.get("park_end")) or any(
+        re.match(r"(M84|M18)\b", l, re.I) or (re.match(r"G[0-3]\b", l, re.I) and re.search(r"\b[XYZ]-?\d", l, re.I))
+        for l in end_lines)
+    if "tune" in opts:
+        tune = bool(opts["tune"])
+    elif any(re.search(r"^\s*M300\b", str(machine.get(k) or ""), re.M | re.I)
+             for k in ("machine_start_gcode", "machine_end_gcode", "before_layer_change_gcode", "layer_change_gcode")):
+        tune = True
+    elif flavor in ("marlin", "marlin2", "reprapfirmware", "repetier"):
+        tune = True
+    elif flavor == "klipper":
+        tune = None
+    else:
+        tune = False
+    sx, sy = _num(_first(machine.get("machine_max_speed_x"))), _num(_first(machine.get("machine_max_speed_y")))
+    speeds = [n for n in (sx, sy) if n]
+    accel = _num(machine.get("machine_max_acceleration_extruding")) or _num(
+        machine.get("machine_max_acceleration_x")) or _num(machine.get("machine_max_acceleration_y"))
+    return {
+        "origin": [ox, oy], "size": [w, d], "max_z": _num(machine.get("printable_height")),
+        "printable": None if rect else rel, "keepout": keep,
+        "tower": {"width": tw, "brim": brim}, "prime_line": prime, "flavor": flavor,
+        "end": {"park": park, "tune": tune},
+        "limits": {"speed": min(speeds) if speeds else None, "accel": accel,
+                   "travel_accel": _num(machine.get("machine_max_acceleration_travel")),
+                   "nozzle_max": 300, "bed_max": 110},
+    }
+
+
+_info_cache = {}
+
+
+def _machine_dicts(printer):
+    """The machine and process profiles as slice_parts will use them."""
+    s = printer["slicer"]
+    store = _store(printer)
+    machine, process = store.flatten(s["machine"]), store.flatten(s["process"])
+    for old, new in (s.get("start_gcode_replace") or {}).items():
+        machine["machine_start_gcode"] = (machine.get("machine_start_gcode") or "").replace(old, new)
+    for k, v in (s.get("machine_overrides") or {}).items():
+        cur = machine.get(k)
+        machine[k] = [str(v)] * len(cur) if isinstance(cur, list) and cur else str(v)
+    return machine, process
+
+
+def machine_info(printer):
+    """Bed shape, keep-out areas, tower size, purge line, end behaviour and speed
+    limits for this printer (see _derive). {} when the profiles can't be read.
+    A "geom" entry in printers.json overrides any key."""
+    try:
+        s = printer["slicer"]
+        key = (str(s.get("profiles_dir") or s["app_data"]), s["machine"], s["process"],
+               json.dumps([s.get("start_gcode_replace"), s.get("machine_overrides"), printer.get("start_options")],
+                          sort_keys=True))
+        if key not in _info_cache:
+            _info_cache[key] = _derive(*_machine_dicts(printer), printer)
+        info = json.loads(json.dumps(_info_cache[key]))
+        for k, v in (printer.get("geom") or {}).items():
+            info[k] = v
+        return info
+    except Exception:
+        return {}
+
+
+def _in_poly(x, y, poly, edge=1.0):
+    """Point inside a polygon, counting anything within `edge` mm of its outline."""
+    n, inside = len(poly), False
+    for i in range(n):
+        (x0, y0), (x1, y1) = poly[i], poly[(i + 1) % n]
+        dx, dy = x1 - x0, y1 - y0
+        L2 = dx * dx + dy * dy
+        t = 0 if not L2 else max(0, min(1, ((x - x0) * dx + (y - y0) * dy) / L2))
+        if math.hypot(x - (x0 + t * dx), y - (y0 + t * dy)) <= edge:
+            return True
+        if (y0 > y) != (y1 > y) and x < (x1 - x0) * (y - y0) / (y1 - y0) + x0:
+            inside = not inside
+    return inside
+
+
+def _rect_ok(r, keepout, printable, pad=0.0):
+    """True if rectangle r = [x0, y0, x1, y1] misses every keep-out rectangle (with
+    `pad` mm to spare) and sits inside the printable outline."""
+    for k in keepout or ():
+        if r[0] < k[2] + pad and r[2] > k[0] - pad and r[1] < k[3] + pad and r[3] > k[1] - pad:
+            return False
+    if printable:
+        for cx, cy in ((r[0], r[1]), (r[2], r[1]), (r[2], r[3]), (r[0], r[3])):
+            if not _in_poly(cx, cy, printable, 0.01):
+                return False
+    return True
+
+
+def _absolute(info, key):
+    """Keep-out rectangles / printable outline from machine info, in G-code coordinates."""
+    ox, oy = info.get("origin") or (0, 0)
+    if key == "keepout":
+        return [[k[0] + ox, k[1] + oy, k[2] + ox, k[3] + oy] for k in info.get("keepout") or ()]
+    return [(p[0] + ox, p[1] + oy) for p in info["printable"]] if info.get("printable") else None
+
+
+def _limit_process(process, own, goals, fixed, limits):
+    """Keep speeds and accelerations inside what the printer can do. goals are
+    the keys Beige set (they only ever slow down from the profile's own value);
+    fixed are Beige's own printer fixes (only capped). Returns True if anything dropped."""
+    lowered = False
+    for k in list(goals) + list(fixed):
+        if k not in process or not (k.endswith("_speed") or k.endswith("_acceleration")):
+            continue
+        v = _num(process[k])
+        if not v:
+            continue
+        new = v
+        if k.endswith("_speed"):
+            if k in goals and _num(own.get(k)):
+                new = min(new, _num(own.get(k)))
+            if limits.get("speed"):
+                new = min(new, limits["speed"])
+        else:
+            cap = limits.get("travel_accel") if k == "travel_acceleration" else limits.get("accel")
+            if cap:
+                new = min(new, cap)
+        if new < v - 1e-9:
+            process[k] = _fmt(new)
+            lowered = True
+    return lowered
+
+
+def _clamp_temps(f, nozzle_set, bed_set, own_bed, limits):
+    """Nozzle temperature (when Beige set it) inside the filament's own range and
+    the printer's maximum; bed temperature no hotter than the profile or 110.
+    Returns True if anything was lowered."""
+    lowered = False
+    if nozzle_set:
+        lo, hi = _num(f.get("nozzle_temperature_range_low")), _num(f.get("nozzle_temperature_range_high"))
+        top = min(hi or 1e9, limits.get("nozzle_max") or 1e9)
+        for k in ("nozzle_temperature", "nozzle_temperature_initial_layer"):
+            v = _num(f.get(k))
+            if not v:
+                continue
+            new = min(v, top)
+            if lo:
+                new = max(new, min(lo, top))
+            if new < v:
+                lowered = True
+            if new != v:
+                f[k] = [_fmt(new)]
+    if bed_set:
+        cap = max(limits.get("bed_max") or 110, own_bed or 0)
+        for plate in _plates(f):
+            for k in (f"{plate}_plate_temp", f"{plate}_plate_temp_initial_layer"):
+                v = _num(f.get(k))
+                if v and v > cap:
+                    f[k] = [_fmt(cap)]
+                    lowered = True
+    return lowered
+
+
 def filament_for(printer, material):
     table = printer["slicer"]["filaments"]
     m = (material or "PLA").upper()
@@ -173,10 +471,12 @@ _MOVE = re.compile(r"^G[123] [^;]*")
 _AXIS = re.compile(r"([XYE])(-?[\d.]+)")
 
 
-def off_bed(gcode_path, bed, origin=(0, 0)):
+def off_bed(gcode_path, bed, origin=(0, 0), keepout=None, printable=None):
     """Every printed (extruding) move must land on the bed. Returns a short
     description of what's off it, or "" when everything fits. origin is the
-    bed's min corner (custom printers can have it below 0)."""
+    bed's min corner (custom printers can have it below 0). keepout (rectangles)
+    and printable (outline) are in G-code coordinates; printing in a keep-out
+    area, or outside the outline, counts as off the bed too."""
     ox, oy = origin
     lo_x, lo_y, hi_x, hi_y = ox - 1.0, oy - 2.5, ox + bed[0] + 1.0, oy + bed[1] + 1.0
     x = y = 0.0
@@ -196,7 +496,13 @@ def off_bed(gcode_path, bed, origin=(0, 0)):
             # Start/end purge lines are allowed past the edge (some printers purge at Y -3).
             if feature in ("", "Custom"):
                 continue
-            if moved and float(v.get("E", 0)) > 0 and not (lo_x <= x <= hi_x and lo_y <= y <= hi_y):
+            if not (moved and float(v.get("E", 0)) > 0):
+                continue
+            if not (lo_x <= x <= hi_x and lo_y <= y <= hi_y):
+                bad[feature or "print"] = (round(x), round(y))
+            elif any(k[0] + 0.3 < x < k[2] - 0.3 and k[1] + 0.3 < y < k[3] - 0.3 for k in keepout or ()):
+                bad[feature or "print"] = (round(x), round(y))
+            elif printable and not _in_poly(x, y, printable, 1.0):
                 bad[feature or "print"] = (round(x), round(y))
     return ", ".join(f"{k} (around X {p[0]}, Y {p[1]})" for k, p in bad.items())
 
@@ -224,10 +530,10 @@ def _scan_boxes(lines):
     return tower, rest
 
 
-def fix_tower(gcode_path, bed, origin=(0, 0)):
+def fix_tower(gcode_path, bed, origin=(0, 0), keepout=None, printable=None):
     """Orca leaves the colour-change tower at its default spot (X 165, Y 250)
     when slicing from the command line, which is off a 220 mm bed, and it can't
-    be told otherwise. If the tower is off the bed, move every move that lands
+    be told otherwise. If the tower is off the bed (or in a keep-out area), move every move that lands
     in the tower's area to a free corner. Nothing else prints off the bed, so
     those moves are all tower moves. Arcs (I/J) are relative, so they move too.
     Returns a note for the user, or ""."""
@@ -236,14 +542,20 @@ def fix_tower(gcode_path, bed, origin=(0, 0)):
     if not tower:
         return ""
     ox, oy = origin
-    if tower[0] >= ox and tower[1] >= oy and tower[2] <= ox + bed[0] and tower[3] <= oy + bed[1]:
+    if (tower[0] >= ox and tower[1] >= oy and tower[2] <= ox + bed[0] and tower[3] <= oy + bed[1]
+            and _rect_ok(tower, keepout, printable, 1.0)):
         return ""
     w, h = tower[2] - tower[0], tower[3] - tower[1]
     gap = 6
     spots = [(ox + bed[0] - w - gap, oy + bed[1] - h - gap), (ox + gap, oy + bed[1] - h - gap),
              (ox + bed[0] - w - gap, oy + 8), (ox + gap, oy + 8)]
+    if keepout or printable:      # odd-shaped beds: also try the sides and middle
+        spots += [(ox + (bed[0] - w) / 2, oy + bed[1] - h - gap), (ox + (bed[0] - w) / 2, oy + 8),
+                  (ox + gap, oy + (bed[1] - h) / 2), (ox + bed[0] - w - gap, oy + (bed[1] - h) / 2)]
     spot = None
     for sx, sy in spots:
+        if not _rect_ok([sx, sy, sx + w, sy + h], keepout, printable, 2.0):
+            continue
         if not rest or sx + w + gap < rest[0] or sx - gap > rest[2] or sy + h + gap < rest[1] or sy - gap > rest[3]:
             spot = (sx, sy)
             break
@@ -339,6 +651,11 @@ def slice_parts(printer, parts, settings, materials, workdir, project=None, scal
         cur = machine.get(k)
         machine[k] = [str(v)] * len(cur) if isinstance(cur, list) and cur else str(v)
 
+    info = _derive(machine, process, printer)
+    limits = info["limits"]
+    keepout, printable = _absolute(info, "keepout"), _absolute(info, "printable")
+    lowered = False
+
     # Layer height must stay inside what the machine allows.
     if "layer_height" in settings:
         # Fall back on the nozzle size when the profile doesn't say (a 0.6 nozzle
@@ -353,11 +670,15 @@ def slice_parts(printer, parts, settings, materials, workdir, project=None, scal
         settings = {**settings, "layer_height": got}
 
     # Printer-specific fixes (the AD5X's gentler corners), before the goal settings.
+    own = dict(process)
     for k, v in (s.get("process_overrides") or {}).items():
         process[k] = _str(v)
     for k, v in settings.items():
         if k in PROCESS_KEYS:
             process[k] = _str(v)
+    # Goals only ever slow the print down, and never past what the printer can do.
+    lowered |= _limit_process(process, own, [k for k in settings if k in PROCESS_KEYS],
+                              list(s.get("process_overrides") or {}), limits)
     # Top and bottom asked for in mm: turn into layers at the final layer height,
     # so a thick layer never leaves a thin, holey top.
     lh = float(_first(process.get("layer_height")) or 0.2)
@@ -378,7 +699,10 @@ def slice_parts(printer, parts, settings, materials, workdir, project=None, scal
         f = store.flatten(fil_name)
         for k, v in settings.items():
             if k in FILAMENT_KEYS:
-                f[k] = [_str(v)]
+                asked = _num(v)
+                mine = _num(f.get(k))
+                f[k] = [_str(min(asked, mine) if asked and mine else v)]
+                lowered |= bool(asked and mine and mine < asked)
         # How much plastic this printer can really melt (mm³/s) per material. The
         # K1C profile allows more than PLA melts at 220 °C, which leaves gappy,
         # messy tops. Never raises the profile's own limit.
@@ -390,6 +714,7 @@ def slice_parts(printer, parts, settings, materials, workdir, project=None, scal
                 cur = 0
             if not cur or cur > cap:
                 f["filament_max_volumetric_speed"] = [_str(cap)]
+        own_bed = max([_num(f.get(f"{p}_plate_temp")) or 0 for p in _plates(f)] + [0])
         # Our own bed temperature for this material, if set (replaces Flashforge's default).
         bed = (s.get("bed_temps") or {}).get(mat_key)
         if bed:
@@ -407,6 +732,8 @@ def slice_parts(printer, parts, settings, materials, workdir, project=None, scal
         if settings.get("bed_temp"):
             for plate in _plates(f):
                 f[f"{plate}_plate_temp"] = f[f"{plate}_plate_temp_initial_layer"] = [str(int(settings["bed_temp"]))]
+        lowered |= _clamp_temps(f, bool(noz or settings.get("nozzle_temp")),
+                                bool(bed or settings.get("bed_temp")), own_bed, limits)
         # Our own fan settings for this material: calmer than Flashforge's 100% all the time.
         for k, v in ((s.get("fans") or {}).get(mat_key) or {}).items():
             f[k] = [str(v)]
@@ -420,7 +747,9 @@ def slice_parts(printer, parts, settings, materials, workdir, project=None, scal
         if len(families) > 1:
             notes.append("This mixes " + " and ".join(sorted(families)) + ". Different materials often don't stick to each other.")
 
-    notes += apply_start_options(printer, machine, settings.get("start") or {})
+    notes += apply_start_options(printer, machine, settings.get("start") or {}, info)
+    if lowered:
+        notes.append("Some settings were lowered to stay inside this printer's limits.")
 
     # Settings the slicer's command line trips over (OrcaSlicer 2.5.3 crashes on
     # the U1's printer_extruder_id). Listed per printer in printers.json.
@@ -480,11 +809,23 @@ def slice_parts(printer, parts, settings, materials, workdir, project=None, scal
             # fix_tower still moves it if a part is in the way).
             bw, bd = (printer.get("bed") or [220, 220])[:2]
             ox, oy = origin
-            tw = float(_first(process.get("prime_tower_width")) or 35)
+            tw, br = info["tower"]["width"], info["tower"]["brim"]
+            full = tw + 2 * br            # the brim runs round the tower too
             # The app can say where (a corner the parts leave free); else back right.
             spot = settings.get("tower_xy")
-            tx, ty = (float(spot[0]), float(spot[1])) if spot else (ox + bw - tw - 6, oy + bd - tw - 6)
-            tx, ty = min(max(tx, ox + 2), ox + bw - tw - 2), min(max(ty, oy + 2), oy + bd - tw - 2)
+            tx, ty = (float(spot[0]), float(spot[1])) if spot else (ox + bw - tw - br - 6, oy + bd - tw - br - 6)
+            clamp = lambda x, y: (min(max(x, ox + 2 + br), ox + bw - tw - 2 - br), min(max(y, oy + 2 + br), oy + bd - tw - 2 - br))
+            tx, ty = clamp(tx, ty)
+            if not _rect_ok([tx - br, ty - br, tx - br + full, ty - br + full], keepout, printable, 1.0):
+                # Blocked (a keep-out area, or off the bed's shape): try the corners and sides.
+                m = 6 + br
+                for cx, cy in ((ox + bw - tw - m, oy + bd - tw - m), (ox + m, oy + bd - tw - m),
+                               (ox + bw - tw - m, oy + m), (ox + m, oy + m),
+                               (ox + (bw - tw) / 2, oy + bd - tw - m), (ox + (bw - tw) / 2, oy + m)):
+                    cx, cy = clamp(cx, cy)
+                    if _rect_ok([cx - br, cy - br, cx - br + full, cy - br + full], keepout, printable, 1.0):
+                        tx, ty = cx, cy
+                        break
             process["wipe_tower_x"] = [f"{tx:g}"]
             process["wipe_tower_y"] = [f"{ty:g}"]
             (work / "process.json").write_text(json.dumps(process, indent=1), encoding="utf-8")
@@ -503,12 +844,17 @@ def slice_parts(printer, parts, settings, materials, workdir, project=None, scal
     gcode = work / "print.gcode"
     shutil.move(str(gcodes[0]), gcode)
     bed = printer.get("bed") or [220, 220]
-    tower_note = fix_tower(gcode, bed, origin)
+    tower_note = fix_tower(gcode, bed, origin, keepout, printable)
     if tower_note:
         notes.append(tower_note)
     stats = read_stats(gcode)
+    tower_at, _ = _scan_boxes(gcode.read_text(encoding="utf-8", errors="replace").split("\n"))
+    if tower_at:
+        ix, iy = info["origin"]
+        stats["tower_box"] = [round(tower_at[0] - ix, 2), round(tower_at[1] - iy, 2),
+                              round(tower_at[2] - ix, 2), round(tower_at[3] - iy, 2)]
     _orca_stats(gcode, stats)
-    outside = off_bed(gcode, bed, origin)
+    outside = off_bed(gcode, bed, origin, keepout, printable)
     if outside:
         notes.append(f"Careful: part of this print is off the bed: {outside}. Don't send it; "
                      "the printer would stop or crash. If it's the colour-change tower, make the model smaller "
@@ -543,7 +889,10 @@ def slice_parts(printer, parts, settings, materials, workdir, project=None, scal
         "material": mat_keys[0],
         "filament_profile": fil_names[0],
         "filament_profiles": fil_names,
-        "nozzle_temp": stats.get("nozzle_actual") or (filaments[0].get("nozzle_temperature") or ["?"])[0],
+        # Toolchangers switch idle heads off first (M104 S0 T1), so a 0 read from the
+        # G-code isn't the printing temperature: use the filament's own then.
+        "nozzle_temp": (stats.get("nozzle_actual") if str(stats.get("nozzle_actual") or "0").strip("0.") else None)
+                       or (filaments[0].get("nozzle_temperature") or ["?"])[0],
         "bed_temp": stats.get("bed_actual") or max((f.get("hot_plate_temp") or ["0"])[0] for f in filaments),
         "layer_height": process.get("layer_height"),
         "colors": len(materials),
@@ -583,14 +932,16 @@ def _start_anchor(start):
     return g28[-1] + 1 if g28 else None
 
 
-def apply_start_options(printer, machine, opts):
+def apply_start_options(printer, machine, opts, info=None):
     """Add the usual start/end G-code tweaks to the machine profile.
 
-    opts: {"bed": "quick" | "normal" | "off", "soak": seconds, "park": bool}
+    opts: {"bed": "quick" | "normal" | "off", "soak": seconds, "park": bool, "tune": name}
     "normal" and "off" are handled by the printer itself (the upload's
     levelingBeforePrint flag); "quick" adds a small mesh over the print area.
+    info: machine info (derived from the machine when not given).
     """
     cfg = printer.get("start_options") or {}
+    info = info or _derive(machine, {}, printer)
     notes = []
     start = (machine.get("machine_start_gcode") or "").split("\n")
     at = _start_anchor(start)
@@ -622,14 +973,32 @@ def apply_start_options(printer, machine, opts):
     if add:
         start[at:at] = add
         machine["machine_start_gcode"] = "\n".join(start)
-    if opts.get("park") and cfg.get("park_end"):
-        end = machine.get("machine_end_gcode") or ""
-        machine["machine_end_gcode"] = end.rstrip("\n") + (
-            "\n; Beige Slicer: lift and park the head at the back so the print is easy to grab"
-            "\nG91\nG1 Z10 F600\nG90\n" + cfg["park_end"] + "\n")
+
+    # Park and tune go in front of the motors-off line, so they still have motors.
+    tail = []
+    if opts.get("park"):
+        if cfg.get("park_end"):
+            tail += ["; Beige Slicer: lift and park the head at the back so the print is easy to grab",
+                     "G91", "G1 Z10 F600", "G90", cfg["park_end"]]
+        elif info["end"]["park"] is False:
+            notes.append("This printer parks the head itself when it finishes.")
+        else:
+            ox, oy = info["origin"]
+            w, d = info["size"]
+            top = info.get("max_z")
+            z = "{min(max_layer_z + 10, %s)}" % (_fmt(top) if top else "max_print_height")
+            tail += ["; Beige Slicer: lift and park the head at the back so the print is easy to grab",
+                     f"G90", f"G1 Z{z} F600", f"G1 X{_fmt(ox + w / 2)} Y{_fmt(oy + d - 10)} F6000"]
     tune = tune_gcode(opts.get("tune") or "")
-    if tune:
-        machine["machine_end_gcode"] = (machine.get("machine_end_gcode") or "").rstrip("\n") + "\n" + tune
+    if tune and info["end"]["tune"] is False:
+        notes.append("This printer can't play tunes.")
+    elif tune:
+        tail += tune.rstrip("\n").split("\n")
+    if tail:
+        end = (machine.get("machine_end_gcode") or "").rstrip("\n").split("\n")
+        i = next((n for n, l in enumerate(end) if re.match(r"\s*(M84|M18)\b", l, re.I)), len(end))
+        end[i:i] = tail
+        machine["machine_end_gcode"] = "\n".join(end) + "\n"
     return notes
 
 

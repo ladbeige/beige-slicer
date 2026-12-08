@@ -4,6 +4,8 @@
 - Klipper / Moonraker (Snapmaker U1, Voron, Sovol, Elegoo, Qidi...): any machine
   answering Moonraker's /printer/info on port 7125 or 80.
 - Creality stock firmware (K1, K1C, K1 Max, Ender-3 V3, Hi): the WebSocket on 9999.
+- OctoPrint, PrusaLink, Duet: a quick look at their web pages.
+- Bambu Lab and Elegoo: their own UDP searches (Bambu also shows up by port 8883).
 
 Only the PC's own local networks (/24 around each of its addresses) are checked.
 """
@@ -14,7 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import connect
 
-PORTS = (7125, 80, 9999)
+PORTS = (7125, 80, 9999, 5000, 8883, 3030)
 
 
 def _my_ips():
@@ -85,14 +87,43 @@ def _creality(ip):
             "hostname": st.get("hostname"), "driver": "creality_k1", "printer": "k1c" if model.upper() == "K1C" else None}
 
 
+def _drv_call(mod, fn, *args):
+    """Call a probe in a driver file. A missing file or a crash just means no match."""
+    try:
+        import importlib
+        return getattr(importlib.import_module(mod), fn)(*args)
+    except Exception:
+        return None
+
+
+def _web_probe(ip, port):
+    """OctoPrint, PrusaLink and Duet each answer a plain web request in their own way."""
+    for driver, mod in (("octoprint", "drv_octoprint"), ("prusalink", "drv_prusalink"), ("duet", "drv_duet")):
+        if driver == "prusalink" and port != 80:
+            continue
+        if driver == "duet" and port != 80:
+            continue
+        r = _drv_call(mod, "probe", ip, port)
+        if r:
+            row = {"ip": ip, "name": r.get("name") or driver, "driver": driver, "printer": None}
+            if r.get("hostname"):
+                row["hostname"] = r["hostname"]
+            if port != 80:
+                row["port"] = port
+            return row
+    return None
+
+
 def scan():
     """[{ip, name, driver, printer (Beige id it matches, or None), port?, serial?}]"""
     mine = _my_ips()
     hosts = sorted({f"{ip.rsplit('.', 1)[0]}.{n}" for ip in mine for n in range(1, 255)} - mine)
     found = {}
 
-    with ThreadPoolExecutor(1) as ff_pool:
+    with ThreadPoolExecutor(3) as ff_pool:
         ff = ff_pool.submit(connect.discover_flashforge)
+        bb = ff_pool.submit(lambda: _drv_call("drv_bambu", "discover", 3.0) or [])
+        eg = ff_pool.submit(lambda: _drv_call("drv_elegoo", "discover", 2.5) or [])
         with ThreadPoolExecutor(200) as ex:
             opened = list(ex.map(lambda hp: (hp, _open(*hp)), [(h, p) for h in hosts for p in PORTS]))
         live = {}
@@ -111,6 +142,14 @@ def scan():
                     r = _moonraker(h, p)
                     if r:
                         return r
+            for p in (80, 5000):
+                if p in ports:
+                    r = _web_probe(h, p)
+                    if r:
+                        return r
+            if 8883 in ports:
+                # Looks like a Bambu; the search below fills in its name and serial.
+                return {"ip": h, "name": "Bambu Lab printer", "driver": "bambu", "serial": "", "printer": None}
             return None
         with ThreadPoolExecutor(32) as ex:
             for r in ex.map(identify, list(live)):
@@ -121,4 +160,10 @@ def scan():
             other = any(k in (f.get("name") or "").upper() for k in ("5M", "ADVENTURER 4", "ADVENTURER 3", "CREATOR", "GUIDER"))
             found[f["ip"]] = {"ip": f["ip"], "name": "Flashforge " + (f.get("name") or "printer"),
                               "serial": f.get("serial", ""), "driver": "flashforge", "printer": None if other else "ad5x"}
+        for b in bb.result():
+            found[b["ip"]] = {"ip": b["ip"], "name": b.get("name") or b.get("model") or "Bambu Lab printer",
+                              "serial": b.get("serial", ""), "driver": "bambu", "printer": None}
+        for e in eg.result():
+            found[e["ip"]] = {"ip": e["ip"], "name": e.get("name") or e.get("model") or "Elegoo printer",
+                              "driver": "elegoo", "printer": None}
     return sorted(found.values(), key=lambda r: tuple(int(x) for x in r["ip"].split(".")))

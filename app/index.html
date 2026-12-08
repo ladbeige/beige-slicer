@@ -604,9 +604,10 @@ setTimeout(() => { const b = document.getElementById('boot'); if (!b) return;
     <p class="note" id="pnote" hidden></p>
     <div class="found" id="pfound"></div>
     <label>IP address <span class="row" style="gap:6px;margin:0"><input id="pip" placeholder="192.168.1.50" autocomplete="off" style="flex:1"><button class="btn" id="plook" type="button">Look up</button></span></label>
-    <label id="pserialrow">Serial number <input id="pserial" placeholder="Starts with SN" autocomplete="off"></label>
-    <label id="pcoderow">Check code <input id="pcode" placeholder="8 characters" autocomplete="off"></label>
-    <label id="pportrow" hidden>Port <input id="pport" placeholder="7125" autocomplete="off"></label>
+    <label id="pserialrow"><span class="ltext">Serial number</span> <input id="pserial" placeholder="Starts with SN" autocomplete="off"></label>
+    <label id="puserrow" hidden><span class="ltext">User name</span> <input id="puser" placeholder="" autocomplete="off"></label>
+    <label id="pcoderow"><span class="ltext">Check code</span> <input id="pcode" placeholder="8 characters" autocomplete="off"></label>
+    <label id="pportrow" hidden><span class="ltext">Port</span> <input id="pport" placeholder="7125" autocomplete="off"></label>
     <p class="note" id="phelp"></p>
   </div>
   <div class="row" style="justify-content:flex-end;margin-top:14px">
@@ -636,8 +637,65 @@ function applyBed(bed) {
   drawBed();
   return true;
 }
+// The printer's real shape from the server (net.info printers[].geom): keep-out boxes,
+// a non-rectangular plate, the priming line, the tower size. null until it answers
+// (or on an older server), and then the old fixed numbers below are used.
+function geom() {
+  try {
+    const p = net.info?.printers?.find(x => x.id === net.info.printer);
+    return p && p.geom && typeof p.geom === 'object' ? p.geom : null;
+  } catch { return null; }   // net isn't defined yet on the very first draw
+}
+const GEOM_PAD = 3;   // mm of clearance round keep-outs and the priming line
+const polyOf = g => (g && Array.isArray(g.printable) && g.printable.length >= 3 ? g.printable : null);
+function inPoly(x, y, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    // On an edge counts as inside.
+    const cross = (x - xi) * (yj - yi) - (y - yi) * (xj - xi);
+    if (Math.abs(cross) < 1e-6 && x >= Math.min(xi, xj) - 1e-6 && x <= Math.max(xi, xj) + 1e-6 && y >= Math.min(yi, yj) - 1e-6 && y <= Math.max(yi, yj) + 1e-6) return true;
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+// Boxes nothing may sit on: keep-outs and the priming line's box, each padded.
+function blockedBoxes() {
+  const g = geom(), out = [];
+  if (!g) return out;
+  for (const b of [...(g.keepout || []), ...(g.prime_line || [])]) {
+    if (!Array.isArray(b) || b.length < 4) continue;
+    out.push([Math.min(b[0], b[2]) - GEOM_PAD, Math.min(b[1], b[3]) - GEOM_PAD, Math.max(b[0], b[2]) + GEOM_PAD, Math.max(b[1], b[3]) + GEOM_PAD]);
+  }
+  return out;
+}
+// Does the rectangle x0, y0, w × d touch a blocked box or leave the printable shape?
+function blocked(x0, y0, w, d) {
+  const g = geom();
+  if (!g) return false;
+  const e = 0.01;   // so touching an edge isn't an overlap
+  if (blockedBoxes().some(([a, b, c, f]) => x0 + w > a + e && x0 < c - e && y0 + d > b + e && y0 < f - e)) return true;
+  const poly = polyOf(g);
+  return !!poly && ![[x0, y0], [x0 + w, y0], [x0, y0 + d], [x0 + w, y0 + d]].every(([x, y]) => inPoly(x, y, poly));
+}
+// Old fixed marks, only for when the server sent no shape. The K1C primes inside its
+// own START_PRINT, so there's no line to draw.
+const PRINTER_MARKS = {
+  ad5x: { tower: 45, brim: 3, line: [[50, 220], [200, 220]] },
+  u1: { tower: 30, brim: 5, line: [[85, 1], [185, 1]] },
+};
+// Tower width + brim, and the priming line as a list of segments ([[x, y], [x, y]]).
+function marks() {
+  let pid = null;
+  try { pid = net.info?.printer; } catch {}
+  const fb = PRINTER_MARKS[pid] || { tower: 45, brim: 3, line: null }, g = geom();
+  if (!g) return { tower: fb.tower, brim: fb.brim, lines: fb.line ? [fb.line] : [] };
+  const t = g.tower || {};
+  return { tower: +t.width || fb.tower, brim: t.brim != null ? +t.brim : fb.brim,
+    lines: (g.prime_line || []).filter(b => Array.isArray(b) && b.length >= 4).map(([a, b, c, d]) => [[a, b], [c, d]]) };
+}
 const GOALS = {
-  fast:     { label: 'Fast', top: 200, skirt: 1, topMm: 0.8, bottomMm: 0.6,     desc: 'Ugly but quick', layer: 0.28, walls: 2, infill: 10, pattern: 'lightning', rate: 20 },
+  fast:    { label: 'Fast', top: 200, skirt: 1, topMm: 0.8, bottomMm: 0.6,     desc: 'Ugly but quick', layer: 0.28, walls: 2, infill: 10, pattern: 'lightning', rate: 20 },
   everyday: { label: 'Everyday', top: 150, skirt: 2, topMm: 1.0, bottomMm: 0.8, desc: 'Does the job most of the time',      layer: 0.20, walls: 3, infill: 15, pattern: 'line',      rate: 15 },
   strong:   { label: 'Strong', top: 150, skirt: 2, topMm: 1.2, bottomMm: 1.0,   desc: 'Brackets, clips, stuff that gets abused',    layer: 0.20, walls: 5, infill: 25, pattern: 'cubic',     rate: 12 },
   pretty:   { label: 'Pretty', top: 100, skirt: 3, topMm: 1.0, bottomMm: 0.8, outerWall: 80,   desc: 'For the shelf. Slow and smooth',    layer: 0.12, walls: 3, infill: 15, pattern: 'line',      rate: 8  },
@@ -718,15 +776,18 @@ function drawMarks(h) {
   marksGroup = new THREE.Group();
   const m = marks(), mat = new THREE.LineBasicMaterial({ color: css('--ink') });
   const spot = isMulti() ? (fixedLayout() ? kitTowerSpot() : towerSpot()) : null;
-  if (spot) {
+  // After slicing, the tower is where the G-code really put it.
+  const ls = state.lastSlice, real = isMulti() && ls && ls.tower && ls.key === sliceKey() ? ls.tower : null;
+  if (real) {
+    const [x0, y0, x1, y1] = real, th = Math.max(1, h || 1);
+    const box = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(x1 - x0, y1 - y0, th)), mat);
+    box.position.set((x0 + x1) / 2, (y0 + y1) / 2, th / 2);
+    marksGroup.add(box);
+  } else if (spot) {
     const tw = m.tower, th = Math.max(1, h || 1);
     const box = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(tw, tw, th)), mat);
     box.position.set(spot.x + tw / 2, spot.y + tw / 2, th / 2);
     marksGroup.add(box);
-  }
-  if (m.line) {
-    const lg = new THREE.BufferGeometry().setFromPoints(m.line.map(([x, y]) => new THREE.Vector3(Math.min(x, BED_W), Math.min(y, BED_D), 0.3)));
-    marksGroup.add(new THREE.Line(lg, new THREE.LineBasicMaterial({ color: css('--overhang') })));
   }
   scene.add(marksGroup);
 }
@@ -743,6 +804,32 @@ function drawBed() {
     new THREE.LineBasicMaterial({ color: css('--grid'), transparent: true, opacity: 0.5 }));
   box.position.set(BED_W / 2, BED_D / 2, BED_H / 2);
   bedGroup.add(box);
+  // Parts of the bed the printer can't use: the printable outline, grey keep-out boxes
+  // and the priming line (the line itself is drawn with the marks).
+  const gm = geom();
+  // Priming line: one polyline per segment (the printer may draw more than one).
+  for (const seg of marks().lines) {
+    const lg = new THREE.BufferGeometry().setFromPoints(seg.map(([x, y]) => new THREE.Vector3(Math.min(x, BED_W), Math.min(y, BED_D), 0.3)));
+    bedGroup.add(new THREE.Line(lg, new THREE.LineBasicMaterial({ color: css('--overhang') })));
+  }
+  if (gm) {
+    const gray = new THREE.Color(css('--grid')), lm = new THREE.LineBasicMaterial({ color: css('--ink') });
+    const poly = polyOf(gm);
+    if (poly) {
+      const pts = [...poly, poly[0]].map(([x, y]) => new THREE.Vector3(x, y, 0.15));
+      bedGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), lm));
+    }
+    const pos = [];
+    for (const b of gm.keepout || []) {
+      if (!Array.isArray(b) || b.length < 4) continue;
+      const [x0, y0, x1, y1] = [Math.min(b[0], b[2]), Math.min(b[1], b[3]), Math.max(b[0], b[2]), Math.max(b[1], b[3])];
+      pos.push(x0, y0, 0.1, x1, y0, 0.1, x1, y1, 0.1, x0, y0, 0.1, x1, y1, 0.1, x0, y1, 0.1);
+    }
+    if (pos.length) {
+      const kg = new THREE.BufferGeometry(); kg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      bedGroup.add(new THREE.Mesh(kg, new THREE.MeshBasicMaterial({ color: gray, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false })));
+    }
+  }
   // The bumpy patch, red on the bed.
   if (bedmap.bad) {
     const cell = 5, pos = [];
@@ -1160,11 +1247,11 @@ function bumpy(x0, y0, w, d) {
 // A lone model: middle of the bed if that's flat, else the flat spot nearest the middle.
 function flatSpot(w, d) {
   const cx = BED_W / 2 - w / 2, cy = BED_D / 2 - d / 2;
-  if (!bumpy(cx, cy, w, d)) return null;
+  if (!bumpy(cx, cy, w, d) && !blocked(cx, cy, w, d)) return null;
   let best = null;
   for (let x = 4; x + w <= BED_W - 4; x += 5) for (let y = 4; y + d <= BED_D - 4; y += 5) {
     const dist = Math.hypot(x - cx, y - cy);
-    if ((!best || dist < best.dist) && !bumpy(x, y, w, d)) best = { x, y, dist };
+    if ((!best || dist < best.dist) && !bumpy(x, y, w, d) && !blocked(x, y, w, d)) best = { x, y, dist };
   }
   return best;
 }
@@ -1328,29 +1415,26 @@ function loadGeometry(geom, name, opts = {}) {
 // to a free corner afterwards (slicer.fix_tower). This only warns when no corner is free.
 // Tower: 45 mm wide plus brim (TOWER); X/Y is its front-left corner. The model
 // sits in the middle of the bed.
-const TOWER = 52;   // the 45 mm prime tower plus its brim and a gap
+// Footprint of the tower with its brim and a gap (marks() and geom() are further up).
+const TOWER = 52;   // used only when the server sent no printer shape
+const towerFull = () => { if (!geom()) return TOWER; const m = marks(); return m.tower + 2 * m.brim + 4; };
 // 3MFs keep their parts' positions and the designer's orientation.
 const fixedLayout = () => !!(state.project || state.kit);
-// Each printer's colour-change tower and its priming line (from its start G-code).
-// The K1C primes inside its own START_PRINT, so there's no line to draw.
-const PRINTER_MARKS = {
-  ad5x: { tower: 45, brim: 3, line: [[50, 220], [200, 220]] },
-  u1: { tower: 30, brim: 5, line: [[85, 1], [185, 1]] },
-};
-const marks = () => PRINTER_MARKS[net.info?.printer] || { tower: 45, brim: 3, line: null };
 // A laid-out set: the first corner (back right, back left, front right, front left)
 // that no part is in. null = not a multi-colour set, or every corner has a part.
 function kitTowerSpot() {
   if (!state.kit || !state.layout || !isMulti()) return null;
   const m = marks(), tw = m.tower, pad = m.brim + 3;
   const plate = state.layout[state.plateIdx] || [];
+  // A corner is no good if it sits on a keep-out or off the printable shape.
+  const freeOfBed = (x0, y0, x1, y1) => !blocked(x0, y0, x1 - x0, y1 - y0);
   // One colour on this plate (the set has more): no colour changes, so no tower.
   if (new Set(plate.flatMap(it => state.kit.objects[it.o].parts.map(p => p.tool))).size < 2) return null;
   const items = plate.map(it => { const o = state.kit.objects[it.o]; return [it.x, it.y, it.x + o.w, it.y + o.d]; });
   const farX = BED_W - tw - 6, farY = BED_D - tw - 6, near = 6;
   for (const [x, y] of [[farX, farY], [near, farY], [farX, near + 6], [near, near + 6]]) {
     const x0 = x - pad, y0 = y - pad, x1 = x + tw + pad, y1 = y + tw + pad;
-    if (!items.some(([a, b, c, d]) => c > x0 && a < x1 && d > y0 && b < y1)) return { x, y };
+    if (!items.some(([a, b, c, d]) => c > x0 && a < x1 && d > y0 && b < y1) && freeOfBed(x, y, x + tw, y + tw)) return { x, y };
   }
   return null;
 }
@@ -1359,11 +1443,12 @@ function towerSpot() {
   if (!isMulti() || fixedLayout() || !current) return null;
   const s = current.a.size, m = 4;
   const mx0 = BED_W / 2 - s.x / 2 - m, mx1 = BED_W / 2 + s.x / 2 + m, my0 = BED_D / 2 - s.y / 2 - m, my1 = BED_D / 2 + s.y / 2 + m;
-  const farX = BED_W - TOWER - 6, farY = BED_D - TOWER - 6;
+  const T = towerFull(), tw = marks().tower;
+  const farX = BED_W - T - 6, farY = BED_D - T - 6;
   const spots = [[farX, farY], [8, farY], [farX, 8], [8, 8]];   // back right, back left, front right, front left
   for (const [x, y] of spots) {
-    const x0 = x - 6, x1 = x + TOWER - 6, y0 = y - 6, y1 = y + TOWER - 6;
-    if (x1 < mx0 || x0 > mx1 || y1 < my0 || y0 > my1) return { x, y };
+    const x0 = x - 6, x1 = x + T - 6, y0 = y - 6, y1 = y + T - 6;
+    if ((x1 < mx0 || x0 > mx1 || y1 < my0 || y0 > my1) && !blocked(x, y, tw, tw)) return { x, y };
   }
   return { x: farX, y: farY, crowded: true };
 }
@@ -1476,6 +1561,13 @@ function getIssues() {
     done: 'Switched to Everyday for TPU',
   });
 
+  // Sits where this printer can't print (a keep-out box, the priming line, off the plate's shape).
+  const bx = current.g.boundingBox;
+  if (geom() && !fixedLayout() && blocked(bx.min.x, bx.min.y, bx.max.x - bx.min.x, bx.max.y - bx.min.y)) issues.push({
+    id: 'blocked', title: 'Over a part of the bed the printer can\'t use', detail: 'A corner, the priming line or a marked-off patch is in the way (shown grey). Shrink the model a bit to fit around it.', fix: 'Scale to 85%',
+    apply() { const prev = state.scale; state.scale = +(state.scale * 0.85).toFixed(4); return () => state.scale = prev; },
+    done: 'Scaled to fit around the blocked area',
+  });
   if (towerSpot()?.crowded) issues.push({
     id: 'tower', title: 'No room for the colour-change tower', detail: 'Multicolour needs a 4 cm block in a corner of the bed for cleaning the nozzle. Shrink the model a bit to make room.', fix: 'Scale to 85%',
     apply() { const prev = state.scale; state.scale = +(state.scale * 0.85).toFixed(4); return () => state.scale = prev; },
@@ -1565,7 +1657,7 @@ function settings() {
     // The slot (0-based) each slicer colour should come from. Printers with a head per
     // slot (U1) get it written into the G-code; Flashforge gets it at send time instead.
     tool_slots: materialsByTool().map((_, t) => isMulti() ? (state.colors.find(c => c.tool === t)?.slot ?? state.slot) : state.slot),
-    start: { bed: bedMode(), soak: state.start.soak, park: parkOn(), tune: state.start.tune },
+    start: { bed: bedMode(), soak: state.start.soak, park: parkOn(), tune: tuneNow() },
     ...(state.project && !state.oneColour && !oneSpool() ? { project: state.project } : {}),
     // Beige placed it (a laid-out plate, or moved off a bumpy patch): print it right there.
     ...((state.origin || current?.g?.userData?.moved) && !state.project ? { keep_place: true } : {}),
@@ -1607,9 +1699,9 @@ function sharedSlot() {
   if (!cs.length || state.project) return -1;
   return cs.every(c => c.slot === cs[0].slot) ? cs[0].slot : -1;
 }
-// The G-code tool a colour prints with: its slot (T0 = slot 1, every printer), except a
-// painted 3MF (the file's own order) and one-spool printers (always T0).
-const colTool = c => state.project || oneSpool() ? c.tool : c.slot;
+// The G-code tool a colour prints with: its slot (T0 = slot 1, every printer), except
+// one-spool printers (always T0). A painted 3MF is moved to the picked slots by the server too.
+const colTool = c => oneSpool() ? c.tool : c.slot;
 const isMulti = () => hasColours() && shownColors().length > 1 && sharedSlot() < 0;
 // When it prints in one colour, the single-spool pick follows that colour's slot.
 function syncSlot() { if (hasColours() && !isMulti()) { const s = shownColors()[0].slot; if (SLOTS[s]) state.slot = s; } }
@@ -1891,6 +1983,8 @@ const bedChoices = () => Object.fromEntries(Object.entries(BEDCHECK).filter(([k]
 const bedMode = () => (state.start.bed in bedChoices() ? state.start.bed : 'normal');
 const parkOn = () => caps()?.park === false ? false : !!state.start.park;
 const flowOn = () => caps()?.flow === false ? false : !!state.start.flow;
+// Tune choice in effect: a printer that can't play one always gets Off (the saved choice is kept).
+const tuneNow = () => caps()?.tune === false ? 'off' : state.start.tune;
 const BED_NOTES = {
   quick: 'Probes a 3 × 3 grid over just the area being printed, then heats the nozzle.',
   normal: 'The printer scans the whole bed before every print. Slowest, safest.',
@@ -1936,6 +2030,7 @@ function renderStart() {
   seg('optbed', bedChoices(), 'bed', false);
   seg('optsoak', SOAK, 'soak', true);
   seg('opttune', TUNES, 'tune', false);
+  document.getElementById('opttune').closest('.opt').hidden = caps()?.tune === false;
   document.getElementById('opttunenote').textContent = TUNE_NOTE;
 
   const bm = bedMode();
@@ -1951,7 +2046,7 @@ function renderStart() {
   document.getElementById('optflow').checked = flowOn();
   const st = state.start;
   D('startsum').textContent = [GRIP[st.grip]?.[0], `${BEDCHECK[bm]?.[0]} bed check`, st.soak ? `${SOAK[st.soak]?.[0]} soak` : 'no soak',
-    st.skirt && 'skirt', flowOn() && 'flow check', parkOn() ? 'park' : 'no park', st.tune === 'off' ? 'quiet' : TUNES[st.tune]?.[0].toLowerCase()].filter(Boolean).join(' · ');
+    st.skirt && 'skirt', flowOn() && 'flow check', parkOn() ? 'park' : 'no park', tuneNow() === 'off' ? 'quiet' : TUNES[tuneNow()]?.[0].toLowerCase()].filter(Boolean).join(' · ');
 }
 document.getElementById('startedit').onclick = e => {
   const opts = document.getElementById('startopts'), open = opts.hidden;
@@ -2196,7 +2291,8 @@ async function load3mf(file) {
   const r = await api('/api/import3mf', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: await file.arrayBuffer() });
   showMsg('');
   // Colours: painted models can use any of the project's filaments; otherwise only the ones parts use.
-  const used = [...new Set(r.parts.map(p => p.tool))].sort((a, b) => a - b);
+  // Colours painted onto the model count too, even when no part has them as its own colour.
+  const used = [...new Set([...r.parts.map(p => p.tool), ...(r.paint_tools || [])])].sort((a, b) => a - b);
   const tools = r.painted ? r.colors.map((_, i) => i).concat(used.filter(t => t >= r.colors.length)) : used;
   const colors = tools.map((t, k) => ({
     name: `Colour ${k + 1}`, tool: t, color: r.colors[t] || PALETTE[k % 4], slot: k % SLOTS.length,
@@ -2342,10 +2438,11 @@ function packKit(kit, counts, cap) {
   // Only keep a corner for the tower when the parts being printed use 2+ colours.
   const multi = new Set(items.flatMap(i => kit.objects[i].parts.map(p => p.tool))).size > 1;
   // Front rows start further back: the U1 draws its priming line along the front edge (y 1, x 85-185).
-  const lo = KIT_EDGE, hiX = BED_W - KIT_EDGE, hiY = BED_D - KIT_EDGE, front = KIT_FRONT;
+  // With the printer's real shape (geom) the priming line is a blocked box, so no extra front margin.
+  const lo = KIT_EDGE, hiX = BED_W - KIT_EDGE, hiY = BED_D - KIT_EDGE, front = geom() ? KIT_EDGE : KIT_FRONT;
   // Keep the back-right corner free for the colour-change tower.
-  const towerX = BED_W - TOWER - 8, towerY = BED_D - TOWER - 8;
-  const plates = [], tooBig = new Set();
+  const towerX = BED_W - towerFull() - 8, towerY = BED_D - towerFull() - 8;
+  const plates = [], tooBig = new Set(), bb = blockedBoxes();
   // Places a part could start: the bed's front-left corner, and just right of or just
   // behind every part already down (and beside the tower corner).
   const fits = (P, x, y, w, d) => x >= lo && y >= front && x + w <= hiX && y + d <= hiY
@@ -2355,11 +2452,11 @@ function packKit(kit, counts, cap) {
   const tryPlace = (P, i) => {
     const o = kit.objects[i];
     if (P.items.length >= cap) return false;
-    const xs = [lo, ...P.rects.map(r => r[2] + KIT_GAP)].sort((a, b) => a - b);
-    const ys = [front, ...P.rects.map(r => r[3] + KIT_GAP), ...(multi ? [towerY] : [])].sort((a, b) => a - b);
+    const xs = [lo, ...P.rects.map(r => r[2] + KIT_GAP), ...bb.map(b => b[2])].sort((a, b) => a - b);
+    const ys = [front, ...P.rects.map(r => r[3] + KIT_GAP), ...bb.map(b => b[3]), ...(multi ? [towerY] : [])].sort((a, b) => a - b);
     for (const y of new Set(ys)) for (const x0 of new Set(xs)) {
       for (let x = x0; fits(P, x, y, o.w, o.d); x += 2) {   // bumpy here: try a bit further along
-        if (bumpy(x, y, o.w, o.d)) continue;
+        if (bumpy(x, y, o.w, o.d) || blocked(x, y, o.w, o.d)) continue;
         P.items.push({ o: i, x, y }); P.rects.push([x, y, x + o.w, y + o.d]);
         return true;
       }
@@ -2969,7 +3066,7 @@ addEventListener('drop', e => { if (!isFileDrag(e)) return; e.preventDefault(); 
 const net = { server: false, info: null, status: null, live: false, configured: false };
 // States that mean "free to print": Flashforge, Moonraker and Creality K1 words.
 const IDLE = ['ready', 'completed', 'cancel', 'standby', 'complete', 'cancelled', 'idle', 'finished', 'stopped'];
-const BUSY_WORDS = { printing: 'printing', pause: 'paused', pausing: 'pausing', heating: 'heating up', busy: 'busy',
+const BUSY_WORDS = { printing: 'printing', paused: 'paused', pause: 'paused', pausing: 'pausing', heating: 'heating up', busy: 'busy',
   calibrate_doing: 'calibrating', canceling: 'cancelling', error: 'error', downloading: 'receiving a file', loading: 'loading filament' };
 
 async function api(path, opts = {}) {
@@ -3305,7 +3402,9 @@ function showAllPlates(done) {
 function sliceKey() { const { start, ...rest } = settings(); return JSON.stringify([state.name, state.rot, state.turn, state.scale, rest]); }
 function showSliced(s, extra = {}) {
   const st = job.stats, slot = SLOTS[state.slot];
-  if (st.time) { state.lastSlice = { key: sliceKey(), secs: st.time }; render(); }
+  if (st.time) { state.lastSlice = { key: sliceKey(), secs: st.time, tower: st.tower_box || null }; render(); }
+  // Draw the tower where the G-code really put it.
+  if (st.tower_box && state.base && current) drawMarks(current.a.size.z);
   const prep = prepTime(+st.bed_temp || bedTempNow()), tm = timingModel(), factor = tm.factor || 1;
   const printSecs = st.time ? st.time * factor : null;
   const pairs = [['Model', s.model], ['Total time', printSecs != null ? fmtTime(printSecs + prep.secs) : '?'],
@@ -3377,22 +3476,13 @@ const usedTools = () => job?.stats?.colors_used || (state.colors || []).map(colT
 // it). The G-code itself already uses T0 = slot 1 ... T3 = slot 4 on every printer
 // (server to_heads), so a colour's tool number IS its slot.
 function slotMapping() {
-  if (!state.project) {
-    const tools = job?.stats?.colors_used || [state.slot];
-    return tools.map(t => {
-      const sl = SLOTS[t];
-      if (!sl || !sl.loaded) throw new Error(`Slot ${t + 1} is empty. Pick a loaded slot, then slice again.`);
-      const c = (state.colors || []).find(c => c.slot === t);
-      return { tool: t, slot: sl.slotId || t + 1, material: sl.label, color: sl.color, toolColor: c?.color || sl.color };
-    });
-  }
-  // A painted 3MF keeps the file's own colour order, so map each of those.
-  if (!net.live) return null;
-  return usedTools().map(t => {
-    const c = isMulti() ? state.colors.find(c => c.tool === t) : { slot: state.slot, color: SLOTS[state.slot].color, name: 'The model' };
-    const sl = c && SLOTS[c.slot];
-    if (!sl || !sl.loaded) throw new Error(`${c ? c.name : 'A colour'} has no loaded slot. Pick one, then slice again.`);
-    return { tool: t, slot: sl.slotId, material: sl.label, color: sl.color, toolColor: c.color || sl.color };
+  // Same rule for a painted 3MF now: the server moves its colours onto the picked slots.
+  const tools = job?.stats?.colors_used || [state.slot];
+  return tools.map(t => {
+    const sl = SLOTS[t];
+    if (!sl || !sl.loaded) throw new Error(`Slot ${t + 1} is empty. Pick a loaded slot, then slice again.`);
+    const c = (state.colors || []).find(c => c.slot === t);
+    return { tool: t, slot: sl.slotId || t + 1, material: sl.label, color: sl.color, toolColor: c?.color || sl.color };
   });
 }
 
@@ -3622,8 +3712,14 @@ const pmsg = t => { D('pmsg').textContent = t || ''; D('pmsg').hidden = !t; };
 function fillPrinterForm() {
   const info = net.info, p = info.printers.find(x => x.id === D('pmodel').value) || info.printers[0];
   D('pserialrow').hidden = !p.fields.includes('serial');
+  D('puserrow').hidden = !p.fields.includes('user');
   D('pcoderow').hidden = !p.fields.includes('checkCode');
   D('pportrow').hidden = !p.fields.includes('port');
+  // Words and hints come from the server per printer type; today's text is the fallback.
+  const lab = (row, field, dflt) => { D(row).querySelector('.ltext').textContent = p.labels?.[field] || dflt; D(row).querySelector('input').placeholder = p.placeholders?.[field] || ''; };
+  lab('pserialrow', 'serial', 'Serial number'); lab('puserrow', 'user', 'User name'); lab('pcoderow', 'checkCode', 'Check code'); lab('pportrow', 'port', 'Port');
+  if (!p.placeholders?.serial) D('pserial').placeholder = 'Starts with SN';
+  if (!p.placeholders?.port) D('pport').placeholder = '7125';
   const notes = [p.note, ...(p.problems || [])].filter(Boolean);
   if (p.custom && p.from) notes.unshift(`Added from ${p.from.app}: ${p.from.machine}, with ${p.from.process}. Beige's goals (layer height, walls, infill) go on top of these settings.`);
   if (p.tested && !p.problems?.length) notes.unshift(`Tested on a real ${p.label} (${p.tested.date}${p.tested.firmware ? ', firmware ' + p.tested.firmware : ''}). ${p.tested.note || ''}`);
@@ -3639,9 +3735,9 @@ function fillPrinterForm() {
   D('pnozzlerow').hidden = (p.nozzles || []).length < 2;
   D('premove').hidden = !p.custom;
   const c = p.connection || {};
-  D('pip').value = c.ip || ''; D('pserial').value = c.serial || ''; D('pport').value = c.port || '';
+  D('pip').value = c.ip || ''; D('pserial').value = c.serial || ''; D('puser').value = c.user || ''; D('pport').value = c.port || '';
   delete D('pip').dataset.host;
-  D('pcode').value = ''; D('pcode').placeholder = c.hasCheckCode ? 'Saved. Leave blank to keep it' : '8 characters';
+  D('pcode').value = ''; D('pcode').placeholder = c.hasCheckCode ? 'Saved. Leave blank to keep it' : (p.placeholders?.checkCode || '8 characters');
   D('psave').classList.remove('primary');
   for (const b of D('pfleet').querySelectorAll('.fleethead')) b.setAttribute('aria-pressed', String(b.dataset.id === p.id));
 }
@@ -3977,7 +4073,7 @@ D('psave').onclick = async () => {
   const btn = D('psave'); btn.disabled = true; pmsg('');
   try {
     const pid = D('pmodel').value, select = pid === net.info.printer || !net.configured;
-    await postJSON('/api/config', { printer: pid, select, nozzle: D('pnozzle').value, ip: D('pip').value, serial: D('pserial').value, checkCode: D('pcode').value, port: D('pport').value,
+    await postJSON('/api/config', { printer: pid, select, nozzle: D('pnozzle').value, ip: D('pip').value, serial: D('pserial').value, user: D('puser').value, checkCode: D('pcode').value, port: D('pport').value,
       ...(D('pip').dataset.host !== undefined ? { hostname: D('pip').dataset.host } : {}) });
     delete D('pip').dataset.host;
     await refreshInfo();

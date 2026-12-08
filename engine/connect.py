@@ -344,6 +344,14 @@ class Moonraker:
         except Exception:
             return None
 
+    def has_macro(self, name):
+        """True when the printer has a G-code macro with this name."""
+        try:
+            with urllib.request.urlopen(self.base + "/printer/objects/list", timeout=TIMEOUT) as r:
+                return "gcode_macro " + name.lower() in [o.lower() for o in json.loads(r.read())["result"]["objects"]]
+        except Exception:
+            return False
+
     def has_snapshot(self):
         try:
             with urllib.request.urlopen(self.base + "/printer/objects/list", timeout=TIMEOUT) as r:
@@ -564,12 +572,69 @@ class NoConnection:
 
 DRIVERS = {"flashforge": Flashforge, "moonraker": Moonraker, "creality_k1": CrealityK1, "none": NoConnection}
 
+# What each driver needs and how to describe it. "module"/"cls" mean the driver
+# lives in its own file and is loaded only when used. "port" is what netscan probes.
+DRIVER_INFO = {
+    "moonraker": {"label": "Klipper / Moonraker (Voron, Sovol, Elegoo, Snapmaker, Qidi...)", "fields": ["ip", "port"],
+                  "labels": {}, "placeholders": {}, "port": 7125, "default_port": 7125,
+                  "help": "The printer's IP address. Port is usually 7125 (Snapmaker U1: 80)."},
+    "creality_k1": {"label": "Creality stock firmware (K1, K1C, K1 Max, Ender-3 V3, Hi...)", "fields": ["ip"],
+                    "labels": {}, "placeholders": {}, "port": 9999,
+                    "help": "The printer's IP address: Settings, Network on the printer."},
+    "flashforge": {"label": "Flashforge (AD5X, Adventurer 5M / 5M Pro)", "fields": ["ip", "serial", "checkCode"],
+                   "labels": {}, "placeholders": {}, "port": 8898,
+                   "help": "IP, serial number (Settings, About) and check code (network screen)."},
+    "none": {"label": "No connection: slice and save the file only", "fields": [],
+             "labels": {}, "placeholders": {}, "help": "Slices to a file you copy over yourself."},
+    "octoprint": {"label": "OctoPrint", "fields": ["ip", "port", "checkCode"],
+                  "labels": {"checkCode": "API key"}, "placeholders": {"checkCode": "From OctoPrint, Settings, API"},
+                  "port": 80, "default_port": 80, "module": "drv_octoprint", "cls": "OctoPrint",
+                  "help": "The IP address of the OctoPrint box and an API key (OctoPrint settings, Application Keys)."},
+    "prusalink": {"label": "PrusaLink (Prusa MK4, MK3.9, XL, MINI, CORE)", "fields": ["ip", "user", "checkCode"],
+                  "labels": {"user": "User name (blank = API key)", "checkCode": "Password or API key"},
+                  "placeholders": {"user": "maker"}, "port": 80, "module": "drv_prusalink", "cls": "PrusaLink",
+                  "help": "The printer's IP address, plus the user name and password (or API key) from the printer's network settings."},
+    "bambu": {"label": "Bambu Lab (LAN mode)", "fields": ["ip", "serial", "checkCode"],
+              "labels": {"checkCode": "Access code"}, "placeholders": {"serial": "Printer's serial number"},
+              "port": 8883, "module": "drv_bambu", "cls": "Bambu",
+              "help": "Turn on LAN mode on the printer. IP, serial number and access code are on its network screen."},
+    "elegoo": {"label": "Elegoo Centauri / SDCP (Centauri Carbon, Saturn...)", "fields": ["ip"],
+               "labels": {}, "placeholders": {}, "port": 3030, "module": "drv_elegoo", "cls": "ElegooSDCP",
+               "help": "The printer's IP address: Settings, Network on the printer."},
+    "duet": {"label": "Duet / RepRapFirmware", "fields": ["ip", "checkCode"],
+             "labels": {"checkCode": "Password (blank if none)"}, "placeholders": {}, "port": 80,
+             "module": "drv_duet", "cls": "Duet",
+             "help": "The board's IP address, plus its password if you set one."},
+}
+
+
+def driver_class(name):
+    if name in DRIVERS:
+        return DRIVERS[name]
+    info = DRIVER_INFO.get(name)
+    if not info or not info.get("module"):
+        raise PrinterError(f"Beige can't talk to this kind of printer yet ({name}). "
+                           "Slice, then save the file and copy it over.")
+    try:
+        import importlib
+        return getattr(importlib.import_module(info["module"]), info["cls"])
+    except (ImportError, AttributeError) as e:
+        raise PrinterError(f"The {info['label']} connection isn't available in this install ({e}).")
+
+
+def driver_info(name):
+    info = DRIVER_INFO.get(name)
+    if not info:
+        return {}
+    out = {k: v for k, v in info.items() if k not in ("module", "cls")}
+    out["fields"] = list(info["fields"])
+    out["labels"] = dict(info.get("labels", {}))
+    out["placeholders"] = dict(info.get("placeholders", {}))
+    return out
+
 
 def connect(printer_def, cfg):
     conn = printer_def["connection"]
     if conn.get("default_port") and not cfg.get("port"):
         cfg = {**cfg, "port": conn["default_port"]}
-    if conn["driver"] not in DRIVERS:
-        raise PrinterError(f"Beige can't talk to this kind of printer yet ({conn['driver']}). "
-                           "Slice, then save the file and copy it over.")
-    return DRIVERS[conn["driver"]](cfg)
+    return driver_class(conn["driver"])(cfg)

@@ -93,7 +93,7 @@ def nozzle_of(pid, cfg):
     return n if n in slicer.nozzles(PRINTERS[pid]) else "0.4"
 
 
-CONN_KEYS = ("ip", "serial", "checkCode", "port", "nozzle")
+CONN_KEYS = ("ip", "serial", "checkCode", "port", "nozzle", "user")
 
 
 def printer_cfg(cfg, pid):
@@ -114,7 +114,7 @@ MOVED = {}                      # pid -> when we last went looking
 LOOKING = set()                 # pids being looked for right now
 SCAN_LOCK = threading.Lock()
 SCAN_CACHE = [0.0, []]          # one network scan serves every printer for 30 s
-DRIVER_PORT = {"flashforge": 8898, "creality_k1": 9999, "moonraker": 7125}
+TUNE_OK = {}                    # pid -> True if that Klipper printer has an M300 macro (checked once)
 
 
 def _scan_cached():
@@ -124,10 +124,37 @@ def _scan_cached():
         return SCAN_CACHE[1]
 
 
+def tune_cap(pid, drv, so, mi):
+    """Can this printer play the done-tune? Explicit setting wins; Bambu and Elegoo can't;
+    else what the profile says; a Klipper printer with no say is known only by its M300 macro."""
+    if "tune" in so:
+        return bool(so["tune"])
+    if drv in ("bambu", "elegoo"):
+        return False
+    t = (mi.get("end") or {}).get("tune")
+    if t is not None:
+        return bool(t)
+    return bool(TUNE_OK.get(pid, False)) if drv == "moonraker" else False
+
+
+def check_tune(pid, printer):
+    """After a Klipper printer answered once: look (in the background) for an M300 macro."""
+    if pid in TUNE_OK or not hasattr(printer, "has_macro"):
+        return
+    TUNE_OK[pid] = False   # claim it so we only ask once
+
+    def look():
+        try:
+            TUNE_OK[pid] = bool(printer.has_macro("M300"))
+        except Exception:
+            TUNE_OK[pid] = False
+    threading.Thread(target=look, daemon=True).start()
+
+
 def maybe_relocate(pid, pdef, pc):
     """Called when a printer didn't answer. Returns True if it's being looked for."""
     driver = pdef["connection"]["driver"]
-    port = int(pc.get("port") or DRIVER_PORT.get(driver) or 0)
+    port = int(pc.get("port") or connect.driver_info(driver).get("port") or 0)
     if not port or not pc.get("ip"):
         return False
     if pid in LOOKING:
@@ -147,8 +174,9 @@ def _relocate(pid, driver, pc):
         found = [f for f in _scan_cached() if f.get("driver") == driver]
         cfg = load_config()
         taken = {printer_cfg(cfg, k).get("ip") for k in PRINTERS if k != pid}
-        if driver == "flashforge":
-            hit = [f for f in found if pc.get("serial") and f.get("serial") == pc.get("serial")]
+        if pc.get("serial"):
+            # Flashforge and Bambu announce their serial number: that's an exact match.
+            hit = [f for f in found if f.get("serial") == pc.get("serial")]
         elif pc.get("hostname"):
             hit = [f for f in found if f.get("hostname") == pc.get("hostname")]
         else:
@@ -260,6 +288,25 @@ def safe_name(name):
     # Short names read better on the printer's screen.
     return (base[:30].rstrip("._-") or "model") + ".gcode"
 
+
+
+def drop_unsupported_start(pid, pdef, pc, settings):
+    """One rule: if this printer can't park or play a tune, don't ask it to."""
+    start = settings.get("start")
+    if not isinstance(start, dict) or not (start.get("tune") or start.get("park")):
+        return
+    drv = pdef["connection"]["driver"]
+    so = pdef.get("start_options") or {}
+    try:
+        mi = slicer.machine_info(pdef) or {}
+    except Exception:
+        mi = {}
+    start = dict(start)
+    if not tune_cap(pid, drv, so, mi):
+        start.pop("tune", None)
+    if not (bool((mi.get("end") or {}).get("park")) or bool(so.get("park_end"))):
+        start.pop("park", None)
+    settings["start"] = start
 
 
 def to_heads(pdef, parts, materials, tool_slots):
@@ -386,31 +433,46 @@ class Handler(BaseHTTPRequestHandler):
         for k, v in PRINTERS.items():
             pc = printer_cfg(allcfg, k)
             drv, so = v["connection"]["driver"], v.get("start_options") or {}
+            info = connect.driver_info(drv)
+            try:
+                mi = slicer.machine_info(slicer.for_nozzle(v, nozzle_of(k, pc))) or {}
+            except Exception:
+                mi = {}
             printers.append({"id": k, "label": v["label"], "ready": v.get("ready", False), "note": v.get("note"),
                              "bed": v["bed"], "slots": v["slots"], "problems": slicer.check(v),
-                             "fields": v["connection"]["fields"], "help": v["connection"].get("help"),
+                             "fields": v["connection"].get("fields") or info.get("fields") or [],
+                             "labels": info.get("labels") or {}, "placeholders": info.get("placeholders") or {},
+                             "geom": {g: mi[g] for g in ("origin", "size", "printable", "keepout", "tower", "prime_line", "max_z") if g in mi},
+                             "limits": mi.get("limits") or {},
+                             "help": v["connection"].get("help"),
                              "materials": list(v["slicer"]["filaments"].keys()),
                              "nozzles": slicer.nozzles(v), "tested": v.get("tested"),
                              "custom": bool(v.get("custom")), "from": v.get("from"),
                              "driver": drv,
                              # What this printer can do, so the app hides options it can't use.
-                             "caps": {"quick_bed": bool(so.get("quick_mesh")), "bed_skip": drv == "flashforge",
-                                      "flow": drv == "flashforge", "park": bool(so.get("park_end")),
+                             "caps": {"quick_bed": bool(so.get("quick_mesh")), "bed_skip": drv in ("flashforge", "bambu"),
+                                      "flow": drv in ("flashforge", "bambu"),
+                                      "park": bool((mi.get("end") or {}).get("park")) or bool(so.get("park_end")),
+                                      "tune": tune_cap(k, drv, so, mi),
                                       "bed_scan": drv == "flashforge", "bed_map": drv in ("flashforge", "moonraker"),
-                                      "station": drv == "flashforge"},
+                                      "station": drv in ("flashforge", "bambu")},
                              "connection": {"ip": pc.get("ip", ""), "serial": pc.get("serial", ""),
-                                            "port": pc.get("port", ""), "hasCheckCode": bool(pc.get("checkCode")),
-                                            "nozzle": nozzle_of(k, pc)}})
+                                            "port": pc.get("port", ""), "user": pc.get("user", ""),
+                                            "hasCheckCode": bool(pc.get("checkCode")), "nozzle": nozzle_of(k, pc)}})
         self._json({"printer": pid, "printers": printers, "version": VERSION,
                     "nozzle": nozzle_of(pid, cfg),
                     "timing": timing.model(pid, PRINTERS[pid]),
                     "connection": {"ip": cfg.get("ip", ""), "serial": cfg.get("serial", ""),
-                                   "port": cfg.get("port", ""), "hasCheckCode": bool(cfg.get("checkCode"))}})
+                                   "port": cfg.get("port", ""), "user": cfg.get("user", ""),
+                                   "hasCheckCode": bool(cfg.get("checkCode"))}})
 
     def _status(self):
         pid, pdef, cfg = current_printer()
         try:
-            st = connect.connect(pdef, cfg).status()
+            printer = connect.connect(pdef, cfg)
+            st = printer.status()
+            if pdef["connection"]["driver"] == "moonraker":
+                check_tune(pid, printer)
             if LAST_SENT.get("job") in JOBS:
                 st["sentJob"] = LAST_SENT
             return self._json(st)
@@ -428,7 +490,10 @@ class Handler(BaseHTTPRequestHandler):
             if row["driver"] == "none":
                 return {**row, "online": False, "state": "no connection"}
             try:
-                st = connect.connect(pdef, pc).status()
+                printer = connect.connect(pdef, pc)
+                st = printer.status()
+                if row["driver"] == "moonraker":
+                    check_tune(pid, printer)
                 row = {**row, **{k: st.get(k) for k in ("online", "state", "progress", "file", "nozzle", "bed")}}
                 # Finished or cancelled and nobody has said the bed is clear yet.
                 done = str(st.get("state") or "").lower() in DONE_STATES
@@ -557,6 +622,11 @@ class Handler(BaseHTTPRequestHandler):
         for k in ("ip", "serial", "port"):
             if k in body:
                 own[k] = str(body[k]).strip()
+        if "user" in body:
+            if str(body["user"] or "").strip():
+                own["user"] = str(body["user"]).strip()
+            else:
+                own.pop("user", None)   # blank clears it
         if "hostname" in body:
             if body["hostname"]:
                 own["hostname"] = str(body["hostname"]).strip()
@@ -598,14 +668,29 @@ class Handler(BaseHTTPRequestHandler):
         materials = settings.get("materials") or [settings.get("filament_type")]
         if not settings.get("project"):
             parts, materials = to_heads(pdef, parts, materials, settings.get("tool_slots"))
+        drop_unsupported_start(pid, pdef, cfg, settings)
         name = (q.get("name") or ["model.stl"])[0]
         project = None
         if settings.get("project"):
             project = PROJECTS.get(settings["project"])
             if not project:
                 raise ValueError("That 3MF is no longer loaded. Open it again.")
-        result = slicer.slice_parts(pdef, [] if project else parts, settings, materials, slicer.new_workdir(),
+        workdir = slicer.new_workdir()
+        extra_notes = []
+        if project and settings.get("tool_slots") and pdef.get("slots", 1) > 1:
+            # Same rule as a plain model: the slot you picked for each colour is the one
+            # it prints from, so move the file's colours (and painted areas) there.
+            heads = [int(h) for h in settings["tool_slots"]]
+            _, materials = to_heads(pdef, [], materials, heads)
+            try:
+                moved = Path(workdir) / "remapped.3mf"
+                import3mf.remap_tools(project, moved, {t: h for t, h in enumerate(heads)})
+                project = str(moved)
+            except Exception:
+                extra_notes.append("Couldn't move this file's colours to your slots, so it uses the file's own order.")
+        result = slicer.slice_parts(pdef, [] if project else parts, settings, materials, workdir,
                                     project=project, scale=float(settings.get("scale") or 1))
+        result["notes"] = list(result.get("notes") or []) + extra_notes
         thumb = None
         if self.headers.get("X-Thumb"):
             try:
@@ -634,6 +719,7 @@ class Handler(BaseHTTPRequestHandler):
         PROJECTS[pid] = str(path)
         return self._json({
             "project": pid, "painted": model["painted"],
+            "paint_tools": model.get("paint_tools", []),
             "colors": model["colors"], "notes": model["notes"],
             "objects": model["objects"],
             "parts": [{"name": p["name"], "tool": p["tool"], "object": p["object"],
@@ -685,6 +771,7 @@ class Handler(BaseHTTPRequestHandler):
             noz = nozzle_of(pid, pc)
             pdn = slicer.for_nozzle(pdef, noz)
             s = dict(base)
+            drop_unsupported_start(pid, pdn, pc, s)
             for k in ("batch_total", "batch_printers", "copies", "project"):
                 s.pop(k, None)
             if base.get("layer_04"):

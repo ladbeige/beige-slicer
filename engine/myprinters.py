@@ -7,6 +7,7 @@ import json
 import re
 from pathlib import Path
 
+import connect
 from paths import DATA, BUNDLED_EXE, BUNDLED_PROFILES
 from profiles import ProfileStore, vendor_dirs, user_dirs
 
@@ -26,16 +27,9 @@ APPS = {
                     "untested": True},
 }
 
-DRIVERS = {
-    "moonraker": {"label": "Klipper / Moonraker (Voron, Sovol, Elegoo, Snapmaker, Qidi...)", "fields": ["ip", "port"],
-                  "default_port": 7125, "help": "The printer's IP address. Port is usually 7125 (Snapmaker U1: 80)."},
-    "creality_k1": {"label": "Creality stock firmware (K1, K1C, K1 Max, Ender-3 V3, Hi...)", "fields": ["ip"],
-                    "help": "The printer's IP address: Settings, Network on the printer."},
-    "flashforge": {"label": "Flashforge (AD5X, Adventurer 5M / 5M Pro)", "fields": ["ip", "serial", "checkCode"],
-                   "help": "IP, serial number (Settings, About) and check code (network screen)."},
-    "none": {"label": "No connection: slice and save the file only", "fields": [],
-             "help": "Slices to a file you copy over yourself."},
-}
+# Built from connect.DRIVER_INFO so the list lives in one place.
+DRIVERS = {k: {kk: vv for kk, vv in connect.driver_info(k).items() if kk != "port"}
+           for k in connect.DRIVER_INFO}
 
 MATERIALS = ["PLA", "PLA-HS", "SILK", "MATTE", "PETG", "TPU", "ABS", "ASA"]
 _cache = {}
@@ -200,7 +194,11 @@ def guess_driver(app, machine):
     if re.search(r"\bk1|ender-3 v3|creality hi\b", m):
         return "creality_k1"
     if app == "BambuStudio" or "bambu lab" in m:
-        return "none"   # Bambu printers use their own cloud/LAN system
+        return "bambu"
+    if "elegoo centauri" in m:
+        return "elegoo"
+    if re.search(r"prusa.*(mk4|mk3\.9|xl|mini|core)", m) or re.search(r"(mk4|mk3\.9|core one)", m):
+        return "prusalink"
     return "moonraker"
 
 
@@ -256,7 +254,8 @@ def build(app, machine, process=None, driver="moonraker", label=None):
                    "exe": APPS[app]["exe"], "user_presets": not APPS[app].get("profiles"),
                    "machine": machine, "process": process, "filaments": table,
                    "nozzles": {nozzle: {"machine": machine, "process": process}}},
-        "connection": {"driver": driver, "fields": drv["fields"], "help": drv["help"]},
+        "connection": {"driver": driver, "fields": drv["fields"], "help": drv["help"],
+                       "labels": drv.get("labels", {}), "placeholders": drv.get("placeholders", {})},
         "from": {"app": APPS[app]["label"], "machine": machine, "process": process},
     }
     # Some beds are centred on 0,0; the slicer needs to know where the corner is.

@@ -52,6 +52,7 @@ class Reader:
         self.docs = {}
         self.triangles = 0
         self.painted = False
+        self.paint_tools = set()   # 0-based tools used by painted triangles
         self.meshes = {}
         self.simplified = False
 
@@ -91,8 +92,10 @@ class Reader:
                  for v in mesh.find(NS + "vertices").iter(NS + "vertex")]
         tris = []
         for t in mesh.find(NS + "triangles").iter(NS + "triangle"):
-            if not self.painted and (t.get("paint_color") or t.get("mmu_segmentation") or t.get("slic3rpe:mmu_segmentation")):
+            code = t.get("paint_color") or t.get("mmu_segmentation") or t.get("slic3rpe:mmu_segmentation")
+            if code:
                 self.painted = True
+                self.paint_tools |= _paint_tools(code)
             tris.append((int(t.get("v1")), int(t.get("v2")), int(t.get("v3"))))
         if self.simplify and len(tris) > SIMPLIFY_OVER and not self.painted:
             verts, tris = _simplify(verts, tris, SIMPLIFY_GRID)
@@ -142,6 +145,192 @@ def _simplify(verts, tris, grid):
         seen.add(k)
         out.append((a, b, c))
     return new_verts, out
+
+
+# ---------- painted colours (PrusaSlicer / Orca TriangleSelector encoding) ----------
+# Each triangle's paint is a hex string read from its LAST char; every nibble is
+# read least-significant bit first. A node is 2 bits (how many sides were split);
+# a split node has 2 more bits (special side) then n+1 children; a leaf is 2 bits
+# of state, or `11` plus 4 more bits for states 3 and up. State 0 = unpainted,
+# state k = filament k (1-based).
+MAX_STATE = 18
+
+
+def _bits(hexstr):
+    for ch in reversed(hexstr):
+        v = int(ch, 16)
+        for i in range(4):
+            yield (v >> i) & 1
+
+
+def _decode(hexstr):
+    """Hex string -> tree. Leaf = ("leaf", state); split = ("split", n, special, [children])."""
+    it = _bits(hexstr)
+
+    def take(n):
+        v = 0
+        for i in range(n):
+            try:
+                v |= next(it) << i
+            except StopIteration:
+                raise ValueError("Paint data ends too early.")
+        return v
+
+    def node():
+        n = take(2)
+        if n:
+            special = take(2)
+            return ("split", n, special, [node() for _ in range(n + 1)])
+        state = take(2)
+        if state == 3:
+            state = 3 + take(4)
+        return ("leaf", state)
+    return node()
+
+
+def _encode(tree):
+    """Tree -> hex string (the inverse of _decode)."""
+    bits = []
+
+    def put(v, n):
+        bits.extend((v >> i) & 1 for i in range(n))
+
+    def walk(t):
+        if t[0] == "leaf":
+            state = t[1]
+            if not 0 <= state <= MAX_STATE:
+                raise ValueError(f"Paint state {state} is out of range.")
+            put(0, 2)
+            if state < 3:
+                put(state, 2)
+            else:
+                put(3, 2)
+                put(state - 3, 4)
+        else:
+            _, n, special, kids = t
+            if not 1 <= n <= 3 or len(kids) != n + 1:
+                raise ValueError("Bad paint split.")
+            put(n, 2)
+            put(special, 2)
+            for k in kids:
+                walk(k)
+    walk(tree)
+    while len(bits) % 4:
+        bits.append(0)
+    nibbles = [sum(bits[i + j] << j for j in range(4)) for i in range(0, len(bits), 4)]
+    return "".join("%X" % v for v in reversed(nibbles))
+
+
+def _map_tree(tree, fn):
+    if tree[0] == "leaf":
+        return ("leaf", fn(tree[1]))
+    return ("split", tree[1], tree[2], [_map_tree(k, fn) for k in tree[3]])
+
+
+def _leaf_states(tree):
+    if tree[0] == "leaf":
+        return {tree[1]}
+    out = set()
+    for k in tree[3]:
+        out |= _leaf_states(k)
+    return out
+
+
+_TOOL_CACHE = {}
+
+
+def _paint_tools(code):
+    """0-based tools one paint string uses (empty if it can't be read)."""
+    got = _TOOL_CACHE.get(code)
+    if got is None:
+        try:
+            got = frozenset(k - 1 for k in _leaf_states(_decode(code)) if k >= 1)
+        except ValueError:
+            got = frozenset()
+        if len(_TOOL_CACHE) < 100_000:
+            _TOOL_CACHE[code] = got
+    return got
+
+
+PAINT_ATTR = re.compile(rb'(\s(?:paint_color|(?:slic3rpe:)?mmu_segmentation)=")([0-9A-Fa-f]*)(")')
+EXTRUDER_META = re.compile(rb'(key="extruder"\s+value=")(\d+)(")')
+EXTRUDER_OPT = re.compile(rb'(<option\s+opt_key="extruder">)(\d+)(</option>)')
+BLOCK = re.compile(rb'<(part|volume)\b.*?</\1>', re.S)
+OBJECT_BLOCK = re.compile(rb'(<object\b[^>]*[^/]>)(.*?)(</object>)', re.S)
+
+
+def _remap_paint(data, tool_map, cache):
+    def fix(m):
+        code = m.group(2).decode()
+        if not code:
+            return m.group(0)
+        if code not in cache:
+            cache[code] = _encode(_map_tree(_decode(code), lambda k: tool_map[k - 1] + 1 if k >= 1 and (k - 1) in tool_map else k))
+        return m.group(1) + cache[code].encode() + m.group(3)
+    return PAINT_ATTR.sub(fix, data)
+
+
+def _remap_number(pattern, data, tool_map):
+    def fix(m):
+        n = int(m.group(2))
+        return m.group(1) + str(tool_map.get(n - 1, n - 1) + 1 if n >= 1 else n).encode() + m.group(3)
+    return pattern.sub(fix, data)
+
+
+def _add_object_extruders(data, first, pe):
+    """Give every object with no extruder of its own the first colour's slot."""
+    tag = (b'<metadata type="object" key="extruder" value="%d"/>' if pe else b'<metadata key="extruder" value="%d"/>') % first
+    def fix(m):
+        own = BLOCK.sub(b"", m.group(2))
+        if b'key="extruder"' in own:
+            return m.group(0)
+        return m.group(1) + tag + m.group(2) + m.group(3)
+    return OBJECT_BLOCK.sub(fix, data)
+
+
+def remap_tools(src_path, dst_path, tool_map):
+    """Copy a 3MF, moving its colours: tool_map {0-based colour: 0-based slot}.
+
+    Painted colours, object/part extruders and layer-range extruders all move;
+    every other byte of the file is copied as it was."""
+    tool_map = {int(k): int(v) for k, v in tool_map.items()}
+    first = tool_map.get(0, 0) + 1
+    cache = {}
+    with zipfile.ZipFile(src_path) as src:
+        names = {i.filename.lower() for i in src.infolist()}
+        has_cfg = ("metadata/model_settings.config" in names) or ("metadata/slic3r_pe_model.config" in names)
+        out = []
+        for item in src.infolist():
+            data = src.read(item.filename)
+            low = item.filename.lower()
+            if low.startswith("3d/") and low.endswith(".model"):
+                data = _remap_paint(data, tool_map, cache)
+            elif low == "metadata/model_settings.config":
+                data = _remap_number(EXTRUDER_META, data, tool_map)
+                if first != 1:
+                    data = _add_object_extruders(data, first, False)
+            elif low == "metadata/slic3r_pe_model.config":
+                data = _remap_number(EXTRUDER_META, data, tool_map)
+                if first != 1:
+                    data = _add_object_extruders(data, first, True)
+            elif low.endswith("layer_config_ranges.xml"):
+                data = _remap_number(EXTRUDER_OPT, data, tool_map)
+            out.append((item, data))
+        extra = None
+        if not has_cfg and first != 1:
+            # A plain 3MF has no extruder info at all: say it for each object built.
+            ids = []
+            for item, data in out:
+                if item.filename.lower() == "3d/3dmodel.model":
+                    ids = re.findall(rb'<item\b[^>]*\bobjectid="(\d+)"', data)
+            if ids:
+                body = b"".join(b'<object id="%s"><metadata key="extruder" value="%d"/></object>' % (i, first) for i in ids)
+                extra = b'<?xml version="1.0" encoding="UTF-8"?><config>' + body + b"</config>"
+        with zipfile.ZipFile(dst_path, "w") as dst:
+            for item, data in out:
+                dst.writestr(item, data, compress_type=item.compress_type)
+            if extra:
+                dst.writestr("Metadata/model_settings.config", extra, compress_type=zipfile.ZIP_DEFLATED)
 
 
 class TooDetailed(ValueError):
@@ -239,17 +428,18 @@ def _read(r):
     parts = [p for p in parts if len(p["positions"])]
     if not parts:
         raise ValueError("No printable parts found in this 3MF.")
-    tools_used = sorted({p["tool"] for p in parts})
+    tools_used = sorted({p["tool"] for p in parts} | r.paint_tools)
     if len(tools_used) > 4:
         raise ValueError(f"This model uses {len(tools_used)} colours. Beige can handle up to 4.")
     notes = []
     if r.simplified:
         notes.append("Some parts were very finely detailed, so tiny facets under 0.05 mm were merged. Prints won't look any different.")
     if r.painted:
-        notes.append("This model has painted colours. Painted areas aren't supported yet and print in the part's own colour.")
+        notes.append("Painted colours print as painted, from the slots you pick.")
     used = sorted({p["object"] for p in parts})
     remap = {o: i for i, o in enumerate(used)}
     for p in parts:
         p["object"] = remap[p["object"]]
     objects = [objects[o] for o in used]
-    return {"parts": parts, "objects": objects, "colors": colors, "notes": notes, "painted": r.painted}
+    return {"parts": parts, "objects": objects, "colors": colors, "notes": notes, "painted": r.painted,
+            "paint_tools": sorted(r.paint_tools)}

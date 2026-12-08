@@ -115,7 +115,8 @@
         15,
         205
       ],
-      "park_end": "G1 X110 Y200 F6000"
+      "park_end": "G1 X110 Y200 F6000",
+      "tune": true
     },
     "prep_guess": {
       "_note": "Starting guesses in seconds. Replaced by real times once prints are tracked.",
