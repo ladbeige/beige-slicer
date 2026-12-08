@@ -241,7 +241,7 @@ def _read(r):
         raise ValueError("No printable parts found in this 3MF.")
     tools_used = sorted({p["tool"] for p in parts})
     if len(tools_used) > 4:
-        raise ValueError(f"This model uses {len(tools_used)} colours. The AD5X has 4 slots.")
+        raise ValueError(f"This model uses {len(tools_used)} colours. Beige can handle up to 4.")
     notes = []
     if r.simplified:
         notes.append("Some parts were very finely detailed, so tiny facets under 0.05 mm were merged. Prints won't look any different.")

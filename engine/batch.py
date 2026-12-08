@@ -72,14 +72,36 @@ def family(material):
     return next((m for m in ("TPU", "PETG", "ABS", "ASA") if m in u), "PLA")
 
 
-def pick_slot(status, material):
-    """For a printer with a filament station (AD5X IFS): the loaded slot whose
-    material matches, else the first loaded one. None if it has no station."""
+def _hex_dist(a, b):
+    """How far apart two #rrggbb colours are (bigger = less alike)."""
+    try:
+        x = [int(a.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4)]
+        y = [int(b.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4)]
+        return sum((p - q) ** 2 for p, q in zip(x, y))
+    except (AttributeError, ValueError):
+        return 10 ** 6
+
+
+def pick_slot(status, material, slot=None, color=None):
+    """For a printer with a filament station (AD5X IFS): the slot you picked
+    (1-based) when it's loaded; else the loaded slot whose material matches, nearest
+    colour first; else the first loaded one. None if it has no station."""
     slots = [s for s in (status or {}).get("slots") or [] if s.get("loaded")]
     if not slots:
         return None
+    picked = next((s for s in slots if slot is not None and s.get("slot") == slot), None)
+    if picked:
+        return {"tool": 0, "slot": picked["slot"], "material": picked.get("material") or material,
+                "color": picked.get("color"), "matched": True, "picked": True}
     want = family(material)
-    match = next((s for s in slots if family(s.get("material")) == want), None)
+    same = [s for s in slots if family(s.get("material")) == want]
+    if color:
+        same.sort(key=lambda s: _hex_dist(color, s.get("color")))
+    match = same[0] if same else None
     s = match or slots[0]
-    return {"tool": 0, "slot": s["slot"], "material": s.get("material") or material,
-            "color": s.get("color"), "matched": match is not None}
+    out = {"tool": 0, "slot": s["slot"], "material": s.get("material") or material,
+           "color": s.get("color"), "matched": match is not None}
+    if slot is not None:
+        # They asked for a slot that's empty: say so instead of swapping quietly.
+        out["note"] = f"Slot {slot} is empty, so it uses slot {s['slot']} ({out['material']})."
+    return out

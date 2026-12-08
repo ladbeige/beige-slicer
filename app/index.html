@@ -99,12 +99,17 @@ button.pill:hover { background: var(--ink); color: var(--stock); }
 .kithead { display: flex; gap: 10px; align-items: baseline; margin-bottom: 8px; }
 .kithead .dims { margin-left: auto; }
 .kitplate { font: 11px var(--mono); color: var(--muted); margin: 10px 0 4px; }
-.kitgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 4px; }
+.kitgrid { display: flex; flex-wrap: wrap; gap: 4px; }
 .kitrow { display: flex; align-items: center; gap: 4px; border: 1px solid var(--hair); padding: 3px 4px; color: var(--muted); }
 .kitrow.on { border-color: var(--ink); color: var(--ink); }
-.kitrow span { flex: 1; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kitrow { min-width: 62px; max-width: 100%; }
+.kitrow span { flex: 1; font-weight: 700; overflow-wrap: anywhere; line-height: 1.25; }
 .kitrow input { width: 34px; font: 12px var(--mono); background: transparent; color: inherit; border: 0; text-align: right; -moz-appearance: textfield; }
 .kitrow input::-webkit-inner-spin-button { display: none; }
+.kitpeek { position: fixed; z-index: 50; pointer-events: none; background: var(--stock); border: 1px solid var(--ink); width: 200px; }
+.kitpeek canvas { display: block; width: 200px; height: 150px; background: var(--view); border-bottom: 1px solid var(--hair); }
+.kitpeek b { display: block; font-size: 12px; line-height: 1.3; padding: 7px 9px 2px; overflow-wrap: anywhere; }
+.kitpeek span { display: block; font: 11px var(--mono); color: var(--muted); padding: 0 9px 8px; }
 .kitnav { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 8px; }
 .kitsplit { margin-top: 6px; }
 .kitproj { margin: 0 0 14px; padding: 10px 12px; border: 2px solid var(--ink); }
@@ -134,6 +139,37 @@ input.fname { font: 13px var(--mono); width: 100%; max-width: 260px; background:
 
 /* ---------- the sheet ---------- */
 .panel { background: var(--stock); border-left: 3px solid var(--ink); overflow-y: auto; display: flex; flex-direction: column; }
+/* Guided mode: one step at a time, Back / Next at the bottom, a recap before slicing. */
+.wizbar { display: flex; align-items: center; gap: 10px; padding: 10px 22px; border-bottom: 3px solid var(--ink); }
+.wizsteps { display: flex; flex-wrap: wrap; gap: 2px 10px; list-style: none; margin: 0; padding: 0; flex: 1; font: 11px var(--mono); }
+.wizsteps button { background: none; border: 0; padding: 2px 0; font: inherit; color: var(--muted); }
+.wizsteps button:not(:disabled):hover { color: var(--ink); text-decoration: underline; }
+.wizsteps button:disabled { opacity: .5; }
+.wizsteps .done button { color: var(--ink); }
+.wizsteps .cur button { color: var(--stock); background: var(--ink); padding: 2px 5px; }
+.wizmode { display: flex; margin-left: auto; }
+.wizmode .pill { font-size: 11px; padding: 3px 8px; }
+.wizmode .pill + .pill { border-left: 0; }
+.panel:not(.guided) .wizsteps { display: none; }
+.panel.guided > section.wzoff { display: none; }
+.panel.guided > section.wzhold > :not(.wiznav) { display: none; }
+.panel:not(.guided) .wiznav, .panel:not(.guided) .recap { display: none; }
+.panel.guided[data-at="file"] #kit, .panel.guided[data-at="count"] #drop, .panel.guided[data-at="plates"] #drop { display: none; }
+.panel.guided[data-at="count"] #kit [data-kpart="plates"], .panel.guided[data-at="plates"] #kit [data-kpart="count"] { display: none; }
+.panel.guided #startopts[hidden] { display: block; }
+.panel.guided #startedit { display: none; }
+.wiznav { display: flex; gap: 8px; padding: 12px 22px; }
+.wiznav .btn { flex: 1; }
+.wiznav .btn.primary { flex: 2; }
+.panel.guided > section[data-step="slice"]:not(.wzhold) .wiznav { padding-top: 0; }
+.wizask { font-size: 13px; color: var(--muted); margin: 0 0 12px; }
+.recap { padding: 14px 22px 4px; }
+.recap h2 { margin-bottom: 10px; }
+.recap dl { display: grid; grid-template-columns: auto 1fr auto; gap: 6px 12px; margin: 0; align-items: baseline; }
+.recap dt { font: 11px var(--mono); color: var(--muted); }
+.recap dd { margin: 0; font-weight: 650; }
+.recap dd small { display: block; font-weight: 450; color: var(--muted); }
+.recap .sw { display: inline-block; width: 10px; height: 10px; border: 1px solid var(--ink); margin-right: 6px; vertical-align: -1px; }
 .panel > section { padding: 18px 22px 20px; border-bottom: 3px solid var(--ink); }
 .panel > section:last-child { border-bottom: 0; padding: 0; margin-top: auto; position: sticky; bottom: 0; z-index: 1; background: var(--stock); border-top: 3px solid var(--ink); }
 .panel > section:nth-last-child(2) { border-bottom: 0; }
@@ -205,6 +241,7 @@ h3 { font: 900 26px/1.05 var(--font); letter-spacing: -0.035em; }
 .opt { display: grid; gap: 7px; margin-bottom: 16px; }
 .optlabel { font-weight: 800; }
 .tick + .opt { margin-top: 18px; }
+.tick[hidden], .linkbtn[hidden] { display: none; }
 .tick { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; margin-top: 10px; cursor: pointer; }
 .tick input { appearance: none; flex: none; width: 18px; height: 18px; margin: 1px 0 0; border: 2px solid var(--ink); background: var(--stock); cursor: pointer; }
 .tick input:checked { background: var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3 3 7-7' fill='none' stroke='%23e9ddc4' stroke-width='2.4'/%3E%3C/svg%3E") center / 14px no-repeat; }
@@ -386,7 +423,7 @@ setTimeout(() => { const b = document.getElementById('boot'); if (!b) return;
     <div class="topbar">
       <div class="brand"><svg viewBox="0 0 34 34" aria-hidden="true"><rect x="3" y="24" width="28" height="6" fill="currentColor"/><rect x="6" y="16" width="22" height="6" fill="currentColor"/><rect x="10" y="8" width="14" height="6" fill="#e2531b"/></svg><div class="word">Beige<br>Slicer<small>for AD5X, K1C, U1 and more<span class="by">made by <a href="https://www.youtube.com/@ladbeige" id="madeby" title="@ladbeige on YouTube">@ladbeige</a></span></small></div></div>
       <span class="pills"><button class="pill" id="aboutbtn" title="About, what's new and settings">v1.2</button><button class="pill" id="watchbtn" title="Watch the printer">Watch</button>
-      <span class="fleetpills" id="fleetpills"><button class="pill cur" id="conn" title="Printer settings"><span class="dot" id="conndot"></span><b id="connname">AD5X</b> · <span id="connstate">checking…</span></button></span></span>
+      <span class="fleetpills" id="fleetpills"><button class="pill cur" id="conn" title="Printer settings"><span class="dot" id="conndot"></span><b id="connname">Printer</b> · <span id="connstate">checking…</span></button></span></span>
     </div>
     <div class="empty" id="empty"><img src="me/printer.jpg" alt="" onerror="this.remove()"><b>Drop a model anywhere</b><span>STL or 3MF. Or grab one of mine on the right.</span></div>
     <div class="legend hidden" id="legend"><span></span>Red = hangs in the air</div>
@@ -410,9 +447,10 @@ setTimeout(() => { const b = document.getElementById('boot'); if (!b) return;
     </div>
   </div>
 
-  <aside class="panel">
-    <section>
-      <h2>Model</h2>
+  <aside class="panel" id="panel">
+    <div class="wizbar" id="wizbar"><ol class="wizsteps" id="wizsteps"></ol><span class="wizmode" id="wizmode"></span></div>
+    <section data-step="file count plates">
+      <h2 id="modelh">Model</h2>
       <p class="msg" id="msg" hidden></p>
       <div class="drop" id="drop">
         <p>Chuck a model in here. STL or 3MF (multicolour works), or a few STLs, one per colour.</p>
@@ -433,23 +471,23 @@ setTimeout(() => { const b = document.getElementById('boot'); if (!b) return;
       <div class="kit" id="kit" hidden></div>
     </section>
 
-    <section>
+    <section data-step="settings">
       <h2>What is it for?</h2>
       <div class="goals" id="goals"></div>
     </section>
 
-    <section>
+    <section data-step="filament">
       <h2>Filament</h2>
       <div class="slots" id="slots"></div>
       <div class="spoolrow"><button class="linkbtn" id="namespools">Name your spools</button></div>
     </section>
 
-    <section>
+    <section data-step="checks">
       <h2>Checks</h2>
       <div class="checks" id="checks"><div class="dims">Load a model and I'll check it over.</div></div>
     </section>
 
-    <section>
+    <section data-step="settings">
       <h2>Before and after</h2>
       <div class="startsum"><span id="startsum"></span><button class="linkbtn" id="startedit" aria-expanded="false" aria-controls="startopts">Change</button></div>
       <div id="startopts" hidden>
@@ -464,11 +502,13 @@ setTimeout(() => { const b = document.getElementById('boot'); if (!b) return;
       </div>
     </section>
 
-    <section>
+    <section data-step="slice">
+      <div class="recap" id="recap" hidden></div>
       <dl class="summary" id="summary"></dl>
       <button class="btn primary print" id="print" disabled>Load a model first</button>
       <div class="printmore" id="printmore" hidden><button class="linkbtn" id="batchbtn">Or batch it: lots of copies across your printers</button></div>
       <p class="note" id="printnote">Rough guess for now. Slicing gives the real time.</p>
+      <div class="wiznav" id="wiznav"></div>
     </section>
   </aside>
 </div>
@@ -584,15 +624,15 @@ import { FontLoader } from 'three/addons/loaders/FontLoader.js';
 import { TextGeometry } from 'three/addons/geometries/TextGeometry.js';
 
 // ---------- printer + presets ----------
-// Bed of the printer you're on (W = D, and height), from the server. 220 until it answers.
-let BED = 220, BED_H = 220, USABLE = 218, USABLE_H = 218;
+// Bed of the printer you're on (width, depth and height), from the server. 220 until it answers.
+let BED_W = 220, BED_D = 220, BED_H = 220, USABLE_W = 218, USABLE_D = 218, USABLE_H = 218;
 // Bed map (see loadBedMap): a spot more than BUMP mm off the bed's overall slope is bumpy.
 const BUMP = 0.25;
 const bedmap = { pts: [], bad: false, plane: [0, 0, 0] };
 function applyBed(bed) {
-  const w = +(bed && bed[0]) || 220, h = +(bed && bed[2]) || w;
-  if (w === BED && h === BED_H) return false;
-  BED = w; BED_H = h; USABLE = w - 2; USABLE_H = h - 2;
+  const w = +(bed && bed[0]) || 220, d = +(bed && bed[1]) || w, h = +(bed && bed[2]) || w;
+  if (w === BED_W && d === BED_D && h === BED_H) return false;
+  BED_W = w; BED_D = d; BED_H = h; USABLE_W = w - 2; USABLE_D = d - 2; USABLE_H = h - 2;
   drawBed();
   return true;
 }
@@ -660,9 +700,9 @@ view.prepend(renderer.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(40, 1, 1, 5000);
 camera.up.set(0, 0, 1);
-camera.position.set(BED / 2, -250, 150);
+camera.position.set(BED_W / 2, -250, 150);
 const controls = new OrbitControls(camera, renderer.domElement);
-controls.target.set(BED / 2, BED / 2, 30);
+controls.target.set(BED_W / 2, BED_D / 2, 30);
 controls.update();
 scene.add(new THREE.HemisphereLight(0xffffff, 0x666666, 1.6));
 const sun = new THREE.DirectionalLight(0xffffff, 1.4);
@@ -685,7 +725,7 @@ function drawMarks(h) {
     marksGroup.add(box);
   }
   if (m.line) {
-    const lg = new THREE.BufferGeometry().setFromPoints(m.line.map(([x, y]) => new THREE.Vector3(Math.min(x, BED), Math.min(y, BED), 0.3)));
+    const lg = new THREE.BufferGeometry().setFromPoints(m.line.map(([x, y]) => new THREE.Vector3(Math.min(x, BED_W), Math.min(y, BED_D), 0.3)));
     marksGroup.add(new THREE.Line(lg, new THREE.LineBasicMaterial({ color: css('--overhang') })));
   }
   scene.add(marksGroup);
@@ -694,19 +734,19 @@ function drawMarks(h) {
 function drawBed() {
   if (bedGroup) scene.remove(bedGroup);
   bedGroup = new THREE.Group();
-  const grid = new THREE.GridHelper(BED, 11, css('--grid'), css('--grid'));
+  const grid = new THREE.GridHelper(Math.max(BED_W, BED_D), 11, css('--grid'), css('--grid'));
   grid.rotation.x = Math.PI / 2;
-  grid.position.set(BED / 2, BED / 2, 0);
+  grid.position.set(BED_W / 2, BED_D / 2, 0);
   bedGroup.add(grid);
   const box = new THREE.LineSegments(
-    new THREE.EdgesGeometry(new THREE.BoxGeometry(BED, BED, BED_H)),
+    new THREE.EdgesGeometry(new THREE.BoxGeometry(BED_W, BED_D, BED_H)),
     new THREE.LineBasicMaterial({ color: css('--grid'), transparent: true, opacity: 0.5 }));
-  box.position.set(BED / 2, BED / 2, BED_H / 2);
+  box.position.set(BED_W / 2, BED_D / 2, BED_H / 2);
   bedGroup.add(box);
   // The bumpy patch, red on the bed.
   if (bedmap.bad) {
     const cell = 5, pos = [];
-    for (let x = 0; x < BED; x += cell) for (let y = 0; y < BED; y += cell) if (bumpAt(x + cell / 2, y + cell / 2))
+    for (let x = 0; x < BED_W; x += cell) for (let y = 0; y < BED_D; y += cell) if (bumpAt(x + cell / 2, y + cell / 2))
       pos.push(x, y, 0.2, x + cell, y, 0.2, x + cell, y + cell, 0.2, x, y, 0.2, x + cell, y + cell, 0.2, x, y + cell, 0.2);
     if (pos.length) {
       const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -815,7 +855,7 @@ function parseGcode(text) {
 }
 
 function toolColor(t) {
-  if (isMulti()) { const c = state.colors.find(c => c.tool === t); return c ? (SLOTS[c.slot]?.color || colorFor(c)) : '#999999'; }
+  if (isMulti()) { const c = state.colors.find(c => colTool(c) === t); return c ? (SLOTS[c.slot]?.color || colorFor(c)) : '#999999'; }
   return SLOTS[state.slot]?.color || '#999999';
 }
 
@@ -939,8 +979,8 @@ function place(rot, scale, turn = 0) {
   // A laid-out plate goes exactly where it was laid out (rot/scale/turn untouched).
   const fixed = state.origin && !rot && scale === 1 && !turn;
   const spot = fixed ? null : flatSpot(w, d);
-  const x0 = fixed ? state.origin[0] : spot ? spot.x : BED / 2 - w / 2;
-  const y0 = fixed ? state.origin[1] : spot ? spot.y : BED / 2 - d / 2;
+  const x0 = fixed ? state.origin[0] : spot ? spot.x : BED_W / 2 - w / 2;
+  const y0 = fixed ? state.origin[1] : spot ? spot.y : BED_D / 2 - d / 2;
   g.translate(x0 - b.min.x, y0 - b.min.y, -b.min.z);
   g.computeBoundingBox();
   g.userData.moved = !!spot;
@@ -1119,10 +1159,10 @@ function bumpy(x0, y0, w, d) {
 }
 // A lone model: middle of the bed if that's flat, else the flat spot nearest the middle.
 function flatSpot(w, d) {
-  const cx = BED / 2 - w / 2, cy = BED / 2 - d / 2;
+  const cx = BED_W / 2 - w / 2, cy = BED_D / 2 - d / 2;
   if (!bumpy(cx, cy, w, d)) return null;
   let best = null;
-  for (let x = 4; x + w <= BED - 4; x += 5) for (let y = 4; y + d <= BED - 4; y += 5) {
+  for (let x = 4; x + w <= BED_W - 4; x += 5) for (let y = 4; y + d <= BED_D - 4; y += 5) {
     const dist = Math.hypot(x - cx, y - cy);
     if ((!best || dist < best.dist) && !bumpy(x, y, w, d)) best = { x, y, dist };
   }
@@ -1133,7 +1173,7 @@ function bumpWhere() {
   const bad = bedmap.pts.filter(q => Math.abs(q.z - slopeZ(q.x, q.y)) > BUMP);
   if (!bad.length) return '';
   const ax = bad.reduce((n, q) => n + q.x, 0) / bad.length, ay = bad.reduce((n, q) => n + q.y, 0) / bad.length;
-  const fb = ay < BED / 3 ? 'front' : ay > BED * 2 / 3 ? 'back' : '', lr = ax < BED / 3 ? 'left' : ax > BED * 2 / 3 ? 'right' : '';
+  const fb = ay < BED_D / 3 ? 'front' : ay > BED_D * 2 / 3 ? 'back' : '', lr = ax < BED_W / 3 ? 'left' : ax > BED_W * 2 / 3 ? 'right' : '';
   return (fb && lr ? `${fb} ${lr}` : fb || lr || 'middle');
 }
 
@@ -1171,8 +1211,8 @@ function fitTurn(rot, scale) {
     const t = deg * Math.PI / 180, c = Math.cos(t), sn = Math.sin(t);
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     for (const [x, y] of h) { const u = x * c - y * sn, v = x * sn + y * c; x0 = Math.min(x0, u); x1 = Math.max(x1, u); y0 = Math.min(y0, v); y1 = Math.max(y1, v); }
-    const w = x1 - x0, d = y1 - y0, room = Math.max(w, d);
-    if (room <= USABLE && (!best || Math.min(deg, 180 - deg) < Math.min(best.deg, 180 - best.deg))) best = { deg, w, d };
+    const w = x1 - x0, d = y1 - y0;
+    if (w <= USABLE_W && d <= USABLE_D && (!best || Math.min(deg, 180 - deg) < Math.min(best.deg, 180 - best.deg))) best = { deg, w, d };
   }
   return best && best.deg ? best : null;
 }
@@ -1181,7 +1221,7 @@ function bestRotation() {
   let best = { rot: state.rot, score: Infinity };
   ROTS.forEach((_, r) => {
     const { a } = placed(r, state.scale);
-    if ((Math.max(a.size.x, a.size.y) > USABLE || a.size.z > USABLE_H) && !fitTurn(r, state.scale)) return;  // never suggest a side that won't fit
+    if ((a.size.x > USABLE_W || a.size.y > USABLE_D || a.size.z > USABLE_H) && !fitTurn(r, state.scale)) return;  // never suggest a side that won't fit
     const score = a.overhang - a.contact * 0.3;
     if (score < best.score - 1) best = { rot: r, score, a };
   });
@@ -1191,6 +1231,7 @@ function bestRotation() {
 // ---------- model in the scene ----------
 let mesh, current;
 function rebuild() {
+  syncSlot();
   if (!state.base) return;
   if (pv.on) { pv.on = false; pv.follow = false; pv.playing = false; D('pv').hidden = true; if (pv.group) { scene.remove(pv.group); pv.group = null; } }
   const { g, a } = placed(state.rot, state.scale);
@@ -1222,7 +1263,7 @@ function rebuild() {
   }
   scene.add(mesh);
   drawMarks(a.size.z);
-  controls.target.set(BED / 2, BED / 2, Math.min(a.size.z / 2, 80));
+  controls.target.set(BED_W / 2, BED_D / 2, Math.min(a.size.z / 2, 80));
   document.getElementById('fdims').textContent =
     `${a.size.x.toFixed(0)} × ${a.size.y.toFixed(0)} × ${a.size.z.toFixed(0)} mm` + (state.scale !== 1 ? ` · scaled ${(state.scale * 100).toFixed(0)}%` : '');
   document.getElementById('legend').classList.toggle('hidden', !(a.overhang > 0 && !state.supports));
@@ -1306,8 +1347,8 @@ function kitTowerSpot() {
   // One colour on this plate (the set has more): no colour changes, so no tower.
   if (new Set(plate.flatMap(it => state.kit.objects[it.o].parts.map(p => p.tool))).size < 2) return null;
   const items = plate.map(it => { const o = state.kit.objects[it.o]; return [it.x, it.y, it.x + o.w, it.y + o.d]; });
-  const far = BED - tw - 6, near = 6;
-  for (const [x, y] of [[far, far], [near, far], [far, near + 6], [near, near + 6]]) {
+  const farX = BED_W - tw - 6, farY = BED_D - tw - 6, near = 6;
+  for (const [x, y] of [[farX, farY], [near, farY], [farX, near + 6], [near, near + 6]]) {
     const x0 = x - pad, y0 = y - pad, x1 = x + tw + pad, y1 = y + tw + pad;
     if (!items.some(([a, b, c, d]) => c > x0 && a < x1 && d > y0 && b < y1)) return { x, y };
   }
@@ -1317,14 +1358,14 @@ function kitTowerSpot() {
 function towerSpot() {
   if (!isMulti() || fixedLayout() || !current) return null;
   const s = current.a.size, m = 4;
-  const mx0 = BED / 2 - s.x / 2 - m, mx1 = BED / 2 + s.x / 2 + m, my0 = BED / 2 - s.y / 2 - m, my1 = BED / 2 + s.y / 2 + m;
-  const far = BED - TOWER - 6;
-  const spots = [[far, far], [8, far], [far, 8], [8, 8]];   // back right, back left, front right, front left
+  const mx0 = BED_W / 2 - s.x / 2 - m, mx1 = BED_W / 2 + s.x / 2 + m, my0 = BED_D / 2 - s.y / 2 - m, my1 = BED_D / 2 + s.y / 2 + m;
+  const farX = BED_W - TOWER - 6, farY = BED_D - TOWER - 6;
+  const spots = [[farX, farY], [8, farY], [farX, 8], [8, 8]];   // back right, back left, front right, front left
   for (const [x, y] of spots) {
     const x0 = x - 6, x1 = x + TOWER - 6, y0 = y - 6, y1 = y + TOWER - 6;
     if (x1 < mx0 || x0 > mx1 || y1 < my0 || y0 > my1) return { x, y };
   }
-  return { x: far, y: far, crowded: true };
+  return { x: farX, y: farY, crowded: true };
 }
 
 // ---------- checks: each issue has a one-tap fix, each fix can be undone ----------
@@ -1332,15 +1373,15 @@ function getIssues() {
   const a = current.a, s = a.size, issues = [];
   const goal = GOALS[state.goal], mat = SLOTS[state.slot].mat;
 
-  const over = Math.max(s.x / USABLE, s.y / USABLE, s.z / USABLE_H);
+  const over = Math.max(s.x / USABLE_W, s.y / USABLE_D, s.z / USABLE_H);
   const turn = over > 1 && !fixedLayout() ? fitTurn(state.rot, state.scale) : null;
   if (turn) issues.push({
-    id: 'turn', title: 'Too wide, but it fits turned', detail: `Turned ${turn.deg}° it takes ${turn.w.toFixed(0)} × ${turn.d.toFixed(0)} mm of the ${BED} mm bed. No shrinking needed.`, fix: `Turn it ${turn.deg}°`,
+    id: 'turn', title: 'Too wide, but it fits turned', detail: `Turned ${turn.deg}° it takes ${turn.w.toFixed(0)} × ${turn.d.toFixed(0)} mm of the ${BED_W} × ${BED_D} mm bed. No shrinking needed.`, fix: `Turn it ${turn.deg}°`,
     apply() { const prev = state.turn; state.turn = turn.deg; return () => state.turn = prev; },
     done: `Turned ${turn.deg}° to fit`,
   });
   else if (over > 1) issues.push({
-    id: 'big', title: 'Won\'t fit on the bed', detail: `Bed is ${BED} × ${BED} mm and ${BED_H} mm tall`, fix: 'Scale to fit',
+    id: 'big', title: 'Won\'t fit on the bed', detail: `Bed is ${BED_W} × ${BED_D} mm and ${BED_H} mm tall`, fix: 'Scale to fit',
     apply() { const prev = state.scale; state.scale = +(state.scale / over).toFixed(4); return () => state.scale = prev; },
     done: `Scaled to ${(100 / over).toFixed(0)}% to fit`,
   });
@@ -1394,7 +1435,7 @@ function getIssues() {
   // patchwork (the 2026-11-23 coin: Silk coin, Basic letters, both purple).
   if (isMulti()) {
     const finish = s => { const u = (s?.label || '').toUpperCase(); return u.includes('SILK') ? 'Silk' : u.includes('MATTE') ? 'Matte' : 'regular'; };
-    const used = state.colors.filter(c => !state.usedTools || state.usedTools.includes(c.tool));
+    const used = state.colors.filter(c => !state.usedTools || state.usedTools.includes(colTool(c)));
     const main = finish(SLOTS[used[0]?.slot]);
     const odd = used.find(c => finish(SLOTS[c.slot]) !== main);
     if (odd && !odd.finishOk) {
@@ -1497,7 +1538,7 @@ function supportPlan() {
 function settings() {
   const goal = GOALS[state.goal], slot = SLOTS[state.slot], mat = MATERIALS[slot.mat];
   return {
-    printer: `${net.info?.printer || 'ad5x'} ${NOZ()} nozzle`,
+    printer: `${net.info?.printer || ''} ${NOZ()} nozzle`,
     model: state.name,
     goal: goal.label,
     orientation_index: state.rot,
@@ -1521,7 +1562,10 @@ function settings() {
     filament_type: slot.label || slot.mat,
     filament_slot: state.slot + 1,
     materials: materialsByTool(),
-    start: { bed: state.start.bed, soak: state.start.soak, park: state.start.park, tune: state.start.tune },
+    // The slot (0-based) each slicer colour should come from. Printers with a head per
+    // slot (U1) get it written into the G-code; Flashforge gets it at send time instead.
+    tool_slots: materialsByTool().map((_, t) => isMulti() ? (state.colors.find(c => c.tool === t)?.slot ?? state.slot) : state.slot),
+    start: { bed: bedMode(), soak: state.start.soak, park: parkOn(), tune: state.start.tune },
     ...(state.project && !state.oneColour && !oneSpool() ? { project: state.project } : {}),
     // Beige placed it (a laid-out plate, or moved off a bumpy patch): print it right there.
     ...((state.origin || current?.g?.userData?.moved) && !state.project ? { keep_place: true } : {}),
@@ -1545,7 +1589,30 @@ function settings() {
 // "Print in one colour" (single-nozzle printers) turns a multicolour model into one.
 // A one-spool printer (K1C) prints a multicolour model in its one colour, no questions.
 const oneSpool = () => SLOTS.length < 2;
-const isMulti = () => !!(state.colors && state.colors.length > 1) && !state.oneColour && !oneSpool();
+// The model has 2+ colours and the printer can do them.
+const hasColours = () => !!(state.colors && state.colors.length > 1) && !state.oneColour && !oneSpool();
+// Colours on the plate being shown: a set can list colours this plate doesn't use.
+function shownColors() {
+  if (!state.colors) return [];
+  if (!state.kit || !state.layout) return state.colors;
+  const plate = state.layout[state.plateIdx] || [];
+  const used = new Set(plate.flatMap(it => state.kit.objects[it.o].parts.map(p => p.tool)));
+  const list = state.colors.filter(c => used.has(c.tool));
+  return list.length ? list : state.colors;
+}
+// Every shown colour on the same spool: really a one-colour print (no swaps, no tower).
+// Painted 3MFs go to the slicer whole, so they keep their own colours.
+function sharedSlot() {
+  const cs = shownColors();
+  if (!cs.length || state.project) return -1;
+  return cs.every(c => c.slot === cs[0].slot) ? cs[0].slot : -1;
+}
+// The G-code tool a colour prints with: its slot (T0 = slot 1, every printer), except a
+// painted 3MF (the file's own order) and one-spool printers (always T0).
+const colTool = c => state.project || oneSpool() ? c.tool : c.slot;
+const isMulti = () => hasColours() && shownColors().length > 1 && sharedSlot() < 0;
+// When it prints in one colour, the single-spool pick follows that colour's slot.
+function syncSlot() { if (hasColours() && !isMulti()) { const s = shownColors()[0].slot; if (SLOTS[s]) state.slot = s; } }
 const slotMaterial = s => (s && s.loaded && s.label && s.label !== '—' ? s.label : s ? s.mat : 'PLA') || 'PLA';
 // One material per slicer filament index (for a 3MF, its own filament order).
 function materialsByTool() {
@@ -1570,6 +1637,11 @@ function el(tag, attrs = {}, ...kids) {
 }
 
 function render() {
+  syncSlot();
+  renderPanel();
+  renderWizard();
+}
+function renderPanel() {
   renderKit();
   const goals = document.getElementById('goals');
   goals.replaceChildren(...Object.entries(GOALS).map(([id, g]) =>
@@ -1597,14 +1669,14 @@ function render() {
       return el('div', { class: 'myspool' }, col, sel, nm);
     }));
     }
-  } else if (isMulti()) {
+  } else if (hasColours()) {
     slots.className = 'cmaps';
-    slots.replaceChildren(...state.colors.map(c => {
+    slots.replaceChildren(...shownColors().map(c => {
       // The spool it's mapped to, so it changes with the slot you pick.
       const sw = el('i'); sw.style.background = colorFor(c);
       return el('div', { class: 'cmap' },
         el('div', { class: 'cname' }, sw, el('b', {}, c.name),
-          state.usedTools && !state.usedTools.includes(c.tool) ? el('small', {}, 'not used by this model') : c.parts ? el('small', {}, c.parts) : ''),
+          state.usedTools && !state.usedTools.includes(colTool(c)) ? el('small', {}, 'not used by this model') : c.parts ? el('small', {}, c.parts) : ''),
         SLOTS.length < 2 ? '' : el('div', { class: 'cslots', style: `grid-template-columns:repeat(${SLOTS.length},1fr)` }, ...SLOTS.map((s, i) => {
           const dot = el('i'); dot.style.background = s.color;
           return el('button', { class: 'slot', 'aria-pressed': c.slot === i, title: s.loaded ? `Slot ${i + 1}: ${spoolName(i) || s.label}` : `Slot ${i + 1}: empty`,
@@ -1633,6 +1705,9 @@ function render() {
   }));
   }
   document.getElementById('slotsnote')?.remove();
+  document.getElementById('samenote')?.remove();
+  if (hasColours() && shownColors().length > 1 && sharedSlot() >= 0) slots.after(el('p', { class: 'note', id: 'samenote' },
+    `All ${shownColors().length} colours are on slot ${sharedSlot() + 1}, so it prints in one colour with no colour changes. Pick a different slot for one of them to keep the colours.`));
   D('namespools').textContent = state.naming ? 'Done' : net.live ? 'Name your spools' : SLOTS.length > 1 ? 'Change spools' : 'Change spool';
   if (!net.live && !state.naming) {
     const pname = shortName(net.info?.printers.find(p => p.id === net.info.printer)?.label || 'This printer');
@@ -1705,7 +1780,7 @@ function render() {
   const sliced = state.lastSlice && state.lastSlice.key === sliceKey() ? state.lastSlice.secs : null;
   const pinfo = net.info?.printers.find(p => p.id === net.info.printer);
   const sp = SLOTS[state.slot];
-  const what = isMulti() ? `${state.colors.length} colours${state.painted ? ' (painted)' : ''}` : `${matLabel(sp.label)} ${spoolName(state.slot) || sp.name}`.trim();
+  const what = isMulti() ? `${shownColors().length} colours${state.painted ? ' (painted)' : ''}` : `${matLabel(sp.label)} ${spoolName(state.slot) || sp.name}`.trim();
   const big = el('dd', { title: 'Getting ready: ' + prepLabel(prep) }, fmtTime((sliced ?? est.secs) * factor + prep.secs));
   sum.replaceChildren(el('dt', {}, sliced ? 'Total time, sliced' : 'Total time, estimate'), big,
     el('dd', { class: 'facts' }, [pinfo && `${shortName(pinfo.label)} ${NOZ()} mm`, what, `~${est.grams.toFixed(0)} g`].filter(Boolean).join(' · ')),
@@ -1714,8 +1789,108 @@ function render() {
   printBtn.textContent = issues.length ? 'Print it anyway' : 'Slice it';
 }
 
+// ---------- guided mode ----------
+// One step at a time with Back / Next, ending on a recap, so nobody slices without
+// seeing the colours and settings. "Open" shows the whole panel at once, like before.
+var WZ = { file: 'File', count: 'How many', plates: 'Plates', settings: 'Settings', filament: 'Filament', checks: 'Checks', slice: 'Slice' };
+var wz = { mode: (() => { try { return localStorage.getItem('beige-mode') || 'guided'; } catch { return 'guided'; } })(), at: 'file', key: '', max: 0, fresh: false };
+function wzHas() { return !!(state.base || state.kit); }
+function wzSteps() { return wzHas() ? ['file', ...(state.kit ? ['count', 'plates'] : []), 'settings', 'filament', 'checks', 'slice'] : ['file']; }
+function wzGo(step) {
+  const steps = wzSteps(), i = steps.indexOf(step);
+  if (i < 0) return;
+  wz.at = step; wz.max = Math.max(wz.max, i);
+  render();
+  D('panel').scrollTop = 0;
+}
+function setMode(m) {
+  wz.mode = m;
+  try { localStorage.setItem('beige-mode', m); } catch {}
+  render();
+}
+function renderWizard() {
+  if (!wz) return;   // the very first render can come before this part of the script has run
+  const panel = D('panel'), guided = wz.mode === 'guided', steps = wzSteps();
+  // A newly opened model starts at the step after File.
+  const key = state.kit ? 'kit:' + state.kit.file : wzHas() ? 'm:' + (state.name || '') : '';
+  if (key !== wz.key || (wz.fresh && wzHas())) {
+    wz.key = key; wz.fresh = false;
+    wz.at = wzHas() ? steps[1] : 'file'; wz.max = steps.indexOf(wz.at);
+  }
+  if (!steps.includes(wz.at)) { wz.at = 'file'; wz.max = 0; }
+  const at = steps.indexOf(wz.at);
+  panel.classList.toggle('guided', guided);
+  panel.dataset.at = wz.at;
+  D('wizmode').replaceChildren(...[['guided', 'Guided'], ['open', 'Open']].map(([m, label]) =>
+    el('button', { class: 'pill' + (wz.mode === m ? ' cur' : ''), title: m === 'guided' ? 'One step at a time' : 'Everything on one page', onclick: () => setMode(m) }, label)));
+  D('wizsteps').replaceChildren(...steps.map((st, i) => {
+    const b = el('button', { onclick: () => wzGo(st) }, `${i + 1} ${WZ[st]}`);
+    b.disabled = i > wz.max;
+    return el('li', { class: i === at ? 'cur' : i < at || i <= wz.max ? 'done' : '' }, b);
+  }));
+  for (const sec of panel.querySelectorAll(':scope > section')) {
+    const own = sec.dataset.step.split(' ');
+    const isSlice = own.includes('slice');
+    sec.classList.toggle('wzoff', guided && !isSlice && !own.includes(wz.at));
+    sec.classList.toggle('wzhold', guided && isSlice && wz.at !== 'slice');
+  }
+  D('modelh').textContent = guided && wz.at === 'count' ? 'How many?' : guided && wz.at === 'plates' ? 'Plates' : 'Model';
+  D('recap').hidden = !(guided && wz.at === 'slice' && wzHas());
+  if (guided && wz.at === 'slice') renderRecap();
+  // Back / Next.
+  const nav = [];
+  if (at > 0) nav.push(el('button', { class: 'btn', onclick: () => wzGo(steps[at - 1]) }, 'Back'));
+  if (at < steps.length - 1) {
+    let label = `Next: ${WZ[steps[at + 1]]}`;
+    if (wz.at === 'filament') label = hasColours() && shownColors().length > 1 ? 'The colours are right' : 'That spool is right';
+    if (wz.at === 'checks') { const n = state.base && current ? getIssues().length : 0; if (n) label = `Carry on, ${n} not fixed`; }
+    if (wz.at === 'count' && state.kit && !kitCounts(state.kit).some(c => c > 0)) label = 'Pick how many first';
+    const next = el('button', { class: 'btn primary', onclick: () => wzGo(steps[at + 1]) }, label);
+    next.disabled = !wzHas() || label === 'Pick how many first';
+    nav.push(next);
+  }
+  D('wiznav').replaceChildren(...nav);
+  D('wiznav').hidden = !guided || !nav.length;
+}
+// Everything it's about to slice with, each with a way back to change it.
+function renderRecap() {
+  const rows = [], edit = st => el('button', { class: 'linkbtn', onclick: () => wzGo(st) }, 'Change');
+  const row = (k, v, st, sub) => rows.push(el('dt', {}, k), el('dd', {}, v, sub ? el('small', {}, sub) : ''), st ? edit(st) : el('span'));
+  row('File', state.kit ? state.kit.file : state.name || '', 'file');
+  if (state.kit) {
+    const plates = state.layout ? state.layout.length : 1;
+    const n = (state.layout?.[state.plateIdx] || []).length;
+    row('How many', `${kitCounts(state.kit).reduce((a, b) => a + b, 0)} parts on ${plates} plate${plates === 1 ? '' : 's'}`, 'count',
+      plates > 1 ? `Slicing plate ${state.plateIdx + 1} (${n} parts)` : '');
+  }
+  const goal = GOALS[state.goal];
+  row('Settings', `${goal.label} · ${goal.layer} mm`, 'settings', D('startsum').textContent);
+  const pname = shortName(net.info?.printers.find(p => p.id === net.info.printer)?.label || 'Printer');
+  const spool = i => { const s = SLOTS[i]; return s ? `Slot ${i + 1} · ${matLabel(s.label)} ${spoolName(i) || s.name || ''}`.trim() : '?'; };
+  const sw = c => { const i = el('i', { class: 'sw' }); i.style.background = c; return i; };
+  if (isMulti()) {
+    const v = el('span');
+    shownColors().forEach((c, k) => v.append(k ? el('br') : '', sw(SLOTS[c.slot]?.color || colorFor(c)), `${c.name} → ${spool(c.slot)}`));
+    row('Filament', v, 'filament', `${shownColors().length} colours on the ${pname}`);
+  } else {
+    const v = el('span', {}, sw(SLOTS[state.slot]?.color || '#888'), spool(state.slot));
+    row('Filament', v, 'filament', hasColours() && shownColors().length > 1 ? 'All colours from this one spool' : `On the ${pname}`);
+  }
+  const n = state.base && current ? getIssues().length : 0;
+  row('Checks', n ? `${n} not fixed` : 'All good', 'checks');
+  D('recap').replaceChildren(el('h2', {}, 'About to slice'), el('dl', {}, ...rows));
+}
+
 // ---------- before / after printing ----------
 const BEDCHECK = { quick: ['Quick', 'Only where it prints, 9 spots'], normal: ['Normal', 'Whole bed, the printer\'s own check'], off: ['Skip', 'Use the last check'] };
+// What this printer can really do (from /api/info). Missing = older server, so everything stays on.
+const caps = () => net.info?.printers?.find(p => p.id === net.info?.printer)?.caps;
+// Bed-check choices this printer offers.
+const bedChoices = () => Object.fromEntries(Object.entries(BEDCHECK).filter(([k]) => !(k === 'quick' && caps()?.quick_bed === false) && !(k === 'off' && caps()?.bed_skip === false)));
+// The saved choice if this printer still offers it, else Normal. The saved preference itself is left alone.
+const bedMode = () => (state.start.bed in bedChoices() ? state.start.bed : 'normal');
+const parkOn = () => caps()?.park === false ? false : !!state.start.park;
+const flowOn = () => caps()?.flow === false ? false : !!state.start.flow;
 const BED_NOTES = {
   quick: 'Probes a 3 × 3 grid over just the area being printed, then heats the nozzle.',
   normal: 'The printer scans the whole bed before every print. Slowest, safest.',
@@ -1743,11 +1918,11 @@ function bedTempNow() {
   return Math.max(...mats.map(m => MATERIALS[m]?.bed ?? 60));
 }
 function prepTime(bedTemp = bedTempNow()) {
-  const t = timingModel(), o = state.start;
+  const t = timingModel(), o = state.start, bm = bedMode();
   const parts = [['heat up', t.base + t.bed_heat_per_c * Math.max(0, bedTemp - 25) + t.nozzle_heat],
-    [BEDCHECK[o.bed][0].toLowerCase() + ' bed check', t.bed[o.bed] ?? 0],
-    ['soak', o.soak || 0], ['flow calibration', o.flow ? t.flow : 0]].filter(([, v]) => v > 0);
-  const learned = t.learned?.[o.bed];
+    [BEDCHECK[bm][0].toLowerCase() + ' bed check', t.bed[bm] ?? 0],
+    ['soak', o.soak || 0], ['flow calibration', flowOn() ? t.flow : 0]].filter(([, v]) => v > 0);
+  const learned = t.learned?.[bm];
   return { secs: parts.reduce((a, [, v]) => a + v, 0), parts, learned };
 }
 const prepLabel = p => `~${fmtTime(p.secs)} · ${p.parts.map(([k]) => k).join(', ')}${p.learned ? ` (bed check timed on ${p.learned} of your prints)` : ''}`;
@@ -1757,21 +1932,26 @@ function setStart(patch) {
 }
 function renderStart() {
   const seg = (id, table, key, num) => document.getElementById(id).replaceChildren(...Object.entries(table).map(([v, [label, desc]]) =>
-    el('button', { class: 'goal', 'aria-pressed': String(state.start[key]) === String(v), onclick: () => { setStart({ [key]: num ? +v : v }); render(); } }, label, el('small', {}, desc))));
-  seg('optbed', BEDCHECK, 'bed', false);
+    el('button', { class: 'goal', 'aria-pressed': String(key === 'bed' ? bedMode() : state.start[key]) === String(v), onclick: () => { setStart({ [key]: num ? +v : v }); render(); } }, label, el('small', {}, desc))));
+  seg('optbed', bedChoices(), 'bed', false);
   seg('optsoak', SOAK, 'soak', true);
   seg('opttune', TUNES, 'tune', false);
   document.getElementById('opttunenote').textContent = TUNE_NOTE;
 
-  document.getElementById('optbednote').textContent = BED_NOTES[state.start.bed] || '';
-  document.getElementById('optpark').checked = !!state.start.park;
+  const bm = bedMode();
+  document.getElementById('optbednote').textContent = bm === 'normal' && caps()?.bed_skip === false ? "Uses the printer's own start routine." : BED_NOTES[bm] || '';
+  // Hide what this printer can't do (the tick boxes sit in labels).
+  document.getElementById('optpark').closest('label').hidden = caps()?.park === false;
+  document.getElementById('optflow').closest('label').hidden = caps()?.flow === false;
+  document.getElementById('bedscanbtn').hidden = caps()?.bed_scan === false;
+  document.getElementById('optpark').checked = parkOn();
   document.getElementById('optskirt').checked = !!state.start.skirt;
   seg('optgrip', GRIP, 'grip', false);
   document.getElementById('optgripnote').textContent = GRIP_NOTES[state.start.grip] || '';
-  document.getElementById('optflow').checked = !!state.start.flow;
+  document.getElementById('optflow').checked = flowOn();
   const st = state.start;
-  D('startsum').textContent = [GRIP[st.grip]?.[0], `${BEDCHECK[st.bed]?.[0]} bed check`, st.soak ? `${SOAK[st.soak]?.[0]} soak` : 'no soak',
-    st.skirt && 'skirt', st.flow && 'flow check', st.park ? 'park' : 'no park', st.tune === 'off' ? 'quiet' : TUNES[st.tune]?.[0].toLowerCase()].filter(Boolean).join(' · ');
+  D('startsum').textContent = [GRIP[st.grip]?.[0], `${BEDCHECK[bm]?.[0]} bed check`, st.soak ? `${SOAK[st.soak]?.[0]} soak` : 'no soak',
+    st.skirt && 'skirt', flowOn() && 'flow check', parkOn() ? 'park' : 'no park', st.tune === 'off' ? 'quiet' : TUNES[st.tune]?.[0].toLowerCase()].filter(Boolean).join(' · ');
 }
 document.getElementById('startedit').onclick = e => {
   const opts = document.getElementById('startopts'), open = opts.hidden;
@@ -1807,7 +1987,7 @@ const matLabel = (m, long) => MAT_NAMES[m] ? MAT_NAMES[m][long ? 1 : 0] : m;
 const DEFAULT_SPOOLS = SLOTS.map(s => ({ label: s.label, name: s.name, color: s.color }));
 const mySpoolStore = (() => { try { return JSON.parse(localStorage.getItem('beige-myspools') || '{}'); } catch { return {}; } })();
 function mySpoolList() {
-  const pid = net.info?.printer || 'ad5x';
+  const pid = net.info?.printer || '';
   const n = net.info?.printers.find(p => p.id === pid)?.slots || 4;
   const list = (mySpoolStore[pid] || []).slice(0, n);
   while (list.length < n) list.push({ ...DEFAULT_SPOOLS[list.length % DEFAULT_SPOOLS.length] });
@@ -1822,7 +2002,7 @@ function showMySpools() {
   return true;
 }
 function setMySpool(i, patch, redraw = true) {
-  const pid = net.info?.printer || 'ad5x', list = mySpoolList();
+  const pid = net.info?.printer || '', list = mySpoolList();
   Object.assign(list[i], patch);
   mySpoolStore[pid] = list;
   try { localStorage.setItem('beige-myspools', JSON.stringify(mySpoolStore)); } catch {}
@@ -1983,6 +2163,7 @@ const msgEl = document.getElementById('msg');
 const showMsg = t => { msgEl.textContent = t; msgEl.hidden = !t; };
 const loader = new STLLoader();
 async function loadFile(fileOrList) {
+  wz.fresh = true;
   const files = Array.from(fileOrList?.length !== undefined ? fileOrList : [fileOrList]).filter(Boolean);
   const bad = files.find(f => !/\.(stl|3mf)$/i.test(f.name));
   if (!files.length || bad) { showMsg('I only do .stl and .3mf. Export it as one of those and try again.'); return; }
@@ -2065,7 +2246,7 @@ function saveKit(quiet) {
   const all = kitSaves();
   all[kit.file] = {
     counts: Object.fromEntries(kit.objects.filter(o => o.count).map(o => [kitKey(o), o.count])),
-    split: kit.split ? { n: kit.split.n, est: kit.split.est || null } : null, only: kit.only || null,
+    split: kit.split ? { n: kit.split.n, est: kit.split.est || null } : null, only: kit.only || null, fillFirst: !!kit.fillFirst,
     maps: kit.maps || {}, at: Date.now(),
     sent: (kit.sent || []).map(p => ({ ...p, counts: Object.fromEntries(kit.objects.map((o, i) => [kitKey(o), p.counts[i]]).filter(([, c]) => c)) })),
   };
@@ -2080,6 +2261,7 @@ function loadKitSave(kit) {
   if (!kit.objects.some(o => o.count)) { kit.objects.forEach(o => { o.count = o.plate === 1 ? 1 : 0; }); return false; }
   kit.maps = sv.maps || {};
   kit.only = sv.only || null;
+  kit.fillFirst = !!sv.fillFirst;
   kit.sent = (sv.sent || []).map(p => ({ ...p, counts: kit.objects.map(o => p.counts[kitKey(o)] || 0) }));
   const m = kit.maps[net.info?.printer];
   if (m) kit.colors.forEach((c, k) => { c.slot = m[k] ?? c.slot; });
@@ -2136,7 +2318,7 @@ function layoutKit(kit, cap = Infinity, counts = kitCounts(kit)) {
   const plates = packKit(kit, counts, Infinity);
   // Spread evenly (116 on 2 plates = 58 + 58, not 96 + 20), so one bad first
   // layer never costs most of the set.
-  if (cap === Infinity && plates.length > 1) {
+  if (cap === Infinity && plates.length > 1 && !kit.fillFirst) {
     const n = plates.reduce((t, pl) => t + pl.length, 0);
     const even = packKit(kit, counts, Math.ceil(n / plates.length));
     if (even.length === plates.length) {
@@ -2151,37 +2333,45 @@ function layoutKit(kit, cap = Infinity, counts = kitCounts(kit)) {
   }
   return plates;
 }
-// Shelf packing, first fit: deepest items first, each one onto the first plate (and
-// row) with room, so smaller items fill plates before a new one starts. Items bigger
-// than the bed are left out and listed in .tooBig.
+// Gap packing, first fit: deepest items first, each one into the front-most, then
+// left-most, gap on the first plate with room. A part can tuck in behind a shorter
+// one instead of starting a whole new row, so plates fill up before a new one
+// starts. Items bigger than the bed are left out and listed in .tooBig.
 function packKit(kit, counts, cap) {
   const items = kitOrder(kit, counts);
   // Only keep a corner for the tower when the parts being printed use 2+ colours.
   const multi = new Set(items.flatMap(i => kit.objects[i].parts.map(p => p.tool))).size > 1;
   // Front rows start further back: the U1 draws its priming line along the front edge (y 1, x 85-185).
-  const lo = KIT_EDGE, hi = BED - KIT_EDGE, front = KIT_FRONT;
+  const lo = KIT_EDGE, hiX = BED_W - KIT_EDGE, hiY = BED_D - KIT_EDGE, front = KIT_FRONT;
   // Keep the back-right corner free for the colour-change tower.
-  const towerX = BED - TOWER - 8, towerY = BED - TOWER - 8;
+  const towerX = BED_W - TOWER - 8, towerY = BED_D - TOWER - 8;
   const plates = [], tooBig = new Set();
-  // Try to put object o on plate P (with its own row cursor); true if it went on.
+  // Places a part could start: the bed's front-left corner, and just right of or just
+  // behind every part already down (and beside the tower corner).
+  const fits = (P, x, y, w, d) => x >= lo && y >= front && x + w <= hiX && y + d <= hiY
+    && !(multi && x + w > towerX && y + d > towerY)
+    && !P.rects.some(([a, b, c, e]) => x < c + KIT_GAP && x + w > a - KIT_GAP && y < e + KIT_GAP && y + d > b - KIT_GAP);
+  // Put object o on plate P at the front-most, then left-most, spot it fits; true if it went on.
   const tryPlace = (P, i) => {
     const o = kit.objects[i];
     if (P.items.length >= cap) return false;
-    for (;;) {
-      const rowEnd = multi && P.y + Math.max(P.rowD, o.d) > towerY ? towerX : hi;
-      if (P.x + o.w <= rowEnd && P.y + o.d <= hi && bumpy(P.x, P.y, o.w, o.d)) { P.x += 2; continue; }   // bumpy here: try a bit further on
-      if (P.x + o.w <= rowEnd && P.y + o.d <= hi) { P.items.push({ o: i, x: P.x, y: P.y }); P.x += o.w + KIT_GAP; P.rowD = Math.max(P.rowD, o.d); return true; }
-      if (P.x > lo && P.y + P.rowD + KIT_GAP + o.d <= hi) { P.y += P.rowD + KIT_GAP; P.x = lo; P.rowD = 0; continue; }   // next row
-      return false;
+    const xs = [lo, ...P.rects.map(r => r[2] + KIT_GAP)].sort((a, b) => a - b);
+    const ys = [front, ...P.rects.map(r => r[3] + KIT_GAP), ...(multi ? [towerY] : [])].sort((a, b) => a - b);
+    for (const y of new Set(ys)) for (const x0 of new Set(xs)) {
+      for (let x = x0; fits(P, x, y, o.w, o.d); x += 2) {   // bumpy here: try a bit further along
+        if (bumpy(x, y, o.w, o.d)) continue;
+        P.items.push({ o: i, x, y }); P.rects.push([x, y, x + o.w, y + o.d]);
+        return true;
+      }
     }
+    return false;
   };
   for (const i of items) {
     const o = kit.objects[i];
-    if (o.w > hi - lo || o.d > hi - front) { tooBig.add(o.label); continue; }
-    // Plates are copies of their cursor, so a failed try on one plate leaves it as it was.
-    let done = false;
-    for (const P of plates) { const T = { ...P, items: P.items }; if (tryPlace(T, i)) { Object.assign(P, T); done = true; break; } }
-    if (!done) { const P = { items: [], x: lo, y: front, rowD: 0 }; if (tryPlace(P, i)) plates.push(P); else tooBig.add(o.label); }
+    if (o.w > hiX - lo || o.d > hiY - front) { tooBig.add(o.label); continue; }
+    if (plates.some(P => tryPlace(P, i))) continue;
+    const P = { items: [], rects: [] };
+    if (tryPlace(P, i)) plates.push(P); else tooBig.add(o.label);
   }
   const out = plates.map(P => P.items);
   out.tooBig = [...tooBig];
@@ -2228,10 +2418,43 @@ function relayoutKit() {
   saveKit(true);   // counts, split and colours survive a refresh
   const layout = layoutKit(kit);
   const big = layout.tooBig || [];
-  if (big.length) showMsg(`${big.join(', ')} ${big.length > 1 ? 'are' : 'is'} bigger than this printer's bed (${BED} mm), so ${big.length > 1 ? 'they are' : 'it is'} left out. Set ${big.length > 1 ? 'them' : 'it'} to 0, or print ${big.length > 1 ? 'them' : 'it'} on a bigger printer.`);
+  if (big.length) showMsg(`${big.join(', ')} ${big.length > 1 ? 'are' : 'is'} bigger than this printer's bed (${BED_W} × ${BED_D} mm), so ${big.length > 1 ? 'they are' : 'it is'} left out. Set ${big.length > 1 ? 'them' : 'it'} to 0, or print ${big.length > 1 ? 'them' : 'it'} on a bigger printer.`);
   else showMsg('');
   if (!layout.length) { showMsg(kit.split || kit.only ? 'This printer has nothing to print in the split. Give it some, or pick another printer at the top.' : 'Pick at least one part to print.'); return; }
   showPlate(kit, layout, Math.min(state.plateIdx || 0, layout.length - 1));
+}
+
+// Fill up: add more of the picked parts (taking turns, so they stay in step) until
+// one more of anything would need another plate.
+function fillPlates() {
+  const kit = state.kit;
+  if (!kit) return;
+  if (kit.split) { showMsg('Fill up works on one printer. Untick the split first.'); return; }
+  const picked = kit.objects.map((o, i) => o.count > 0 ? i : -1).filter(i => i >= 0);
+  if (!picked.length) { showMsg('Pick at least one part first.'); return; }
+  const base = kit.objects.map(o => o.count);
+  const plates = () => layoutKit(kit).length;
+  const target = Math.max(1, plates());
+  const set = k => picked.forEach(i => { kit.objects[i].count = Math.min(500, base[i] + k); });
+  // Whole rounds (one more of each) first: double, then narrow it down.
+  let ok = 0, bad = 1;
+  for (;;) { set(bad); if (plates() > target || bad > 500) break; ok = bad; bad *= 2; }
+  while (bad - ok > 1) { const m = (ok + bad) >> 1; set(m); if (plates() > target) bad = m; else ok = m; }
+  set(ok);
+  // Then one at a time, any part that still squeezes in.
+  for (let more = true; more;) {
+    more = false;
+    for (const i of picked) {
+      if (kit.objects[i].count >= 500) continue;
+      kit.objects[i].count++;
+      if (plates() > target) kit.objects[i].count--; else more = true;
+    }
+  }
+  const added = kit.objects.reduce((n, o, i) => n + o.count - base[i], 0);
+  kitBuilt = null;
+  relayoutKit();
+  render();
+  showMsg(added ? `Added ${added} more to fill ${target > 1 ? `the ${target} plates` : 'the plate'}.` : 'Already full: nothing more fits.');
 }
 
 // Each printer keeps its own colour picks for a set (kit.maps[printer] = slot per colour).
@@ -2529,6 +2752,67 @@ function shortBase(file, n) {
   return out || words.join(' ').slice(0, n);
 }
 
+// Hover a part's name: a little picture of it, since 3MF part names are often
+// just "Thing (2)". One small 3D renderer (made on first hover) draws each part
+// lit like the main view; the picture is kept per part until the colours change.
+let peekBox = null, peekGL = null;
+function partPicture(kit, i) {
+  const o = kit.objects[i];
+  const key = kit.colors.map(colorFor).join();   // redrawn when the colours change
+  if (o.peek && o.peekKey === key) return o.peek;
+  const W = 200, H = 150, r = Math.min(2, window.devicePixelRatio || 1);
+  if (!peekGL) {
+    const rd = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+    rd.setPixelRatio(r); rd.setSize(W, H, false); rd.setClearColor(0x000000, 0);
+    const sc = new THREE.Scene();
+    sc.add(new THREE.HemisphereLight(0xffffff, 0x666666, 1.6));
+    const sn = new THREE.DirectionalLight(0xffffff, 1.4); sn.position.set(-150, -200, 400); sc.add(sn);
+    const cam = new THREE.PerspectiveCamera(30, W / H, 0.1, 10000); cam.up.set(0, 0, 1);
+    peekGL = { rd, sc, cam, group: null };
+  }
+  const { rd, sc, cam } = peekGL;
+  if (peekGL.group) { sc.remove(peekGL.group); peekGL.group.traverse(m => { m.geometry?.dispose(); m.material?.dispose(); }); }
+  const group = peekGL.group = new THREE.Group();
+  for (const p of o.parts) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(p.pos, 3));
+    g.computeVertexNormals();
+    const c = kit.colors.find(c => c.tool === p.tool);
+    group.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: c ? colorFor(c) : css('--model'), roughness: 0.6, metalness: 0.05, side: THREE.DoubleSide })));
+  }
+  sc.add(group);
+  // Look from the front-left and above, far enough back that the whole part fits.
+  const box = new THREE.Box3().setFromObject(group), mid = box.getCenter(new THREE.Vector3());
+  const rad = box.getBoundingSphere(new THREE.Sphere()).radius || 1;
+  const dist = rad / Math.sin(THREE.MathUtils.degToRad(15)) * 0.92;
+  cam.position.copy(mid).add(new THREE.Vector3(-0.45, -0.75, 0.6).normalize().multiplyScalar(dist));
+  cam.lookAt(mid);
+  rd.render(sc, cam);
+  const cv = document.createElement('canvas'); cv.width = W * r; cv.height = H * r;
+  cv.getContext('2d').drawImage(rd.domElement, 0, 0);
+  o.peekKey = key;
+  return (o.peek = cv);
+}
+function showPeek(kit, i, e) {
+  const o = kit.objects[i];
+  peekBox ||= document.body.appendChild(el('div', { class: 'kitpeek' }));
+  let pic;
+  try { pic = partPicture(kit, i); } catch { pic = el('div'); }
+  const h = o.parts.reduce((m, p) => { for (let k = 2; k < p.pos.length; k += 3) m = Math.max(m, p.pos[k]); return m; }, 0);
+  peekBox.replaceChildren(pic, el('b', {}, o.name || o.label), el('span', {}, `${o.w.toFixed(0)} × ${o.d.toFixed(0)} × ${h.toFixed(0)} mm`));
+  peekBox.hidden = false;
+  movePeek(e);
+}
+function movePeek(e) {
+  if (!peekBox || peekBox.hidden) return;
+  const b = peekBox.getBoundingClientRect();
+  let x = e.clientX + 16, y = e.clientY + 16;
+  if (x + b.width > innerWidth - 4) x = e.clientX - b.width - 16;
+  if (y + b.height > innerHeight - 4) y = innerHeight - b.height - 4;
+  peekBox.style.left = `${Math.max(4, x)}px`; peekBox.style.top = `${Math.max(4, y)}px`;
+}
+function hidePeek() { if (peekBox) peekBox.hidden = true; }
+
 let kitBuilt = null;
 function renderKit() {
   const box = D('kit'), kit = state.kit;
@@ -2537,6 +2821,7 @@ function renderKit() {
   if (!kit) { box.replaceChildren(); kitBuilt = null; return; }
   if (kitBuilt !== kit) {
     kitBuilt = kit;
+    hidePeek();
     const rows = [];
     for (let p = 1; p <= kit.plates; p++) {
       const objs = kit.objects.map((o, i) => [o, i]).filter(([o]) => o.plate === p)
@@ -2545,7 +2830,10 @@ function renderKit() {
       if (kit.plates > 1) rows.push(el('div', { class: 'kitplate' }, `From the file's plate ${p}`));
       rows.push(el('div', { class: 'kitgrid' }, ...objs.map(([o, i]) => {
         const inp = el('input', { type: 'number', min: '0', max: '500', value: String(o.count), 'aria-label': `How many ${o.label}` });
-        const row = el('label', { class: 'kitrow' + (o.count ? ' on' : ''), title: o.name }, el('span', {}, o.label), inp);
+        const row = el('label', { class: 'kitrow' + (o.count ? ' on' : '') }, el('span', {}, o.label), inp);
+        row.onmouseenter = e => showPeek(kit, i, e);
+        row.onmousemove = movePeek;
+        row.onmouseleave = hidePeek;
         // Only lay out again once you leave the box (click off, Tab or Enter), not on every key.
         inp.oninput = () => row.classList.toggle('on', +inp.value > 0);
         inp.onchange = () => { setKitCount(i, +inp.value); inp.value = String(kit.objects[i].count); row.classList.toggle('on', kit.objects[i].count > 0); };
@@ -2553,11 +2841,13 @@ function renderKit() {
         return row;
       })));
     }
-    box.replaceChildren(el('div', { class: 'kitproj', id: 'kitproj' }), el('div', { class: 'kithead' }, el('b', {}, 'How many of each?'), el('span', { class: 'dims', id: 'kittotal' }),
+    // data-kpart: which guided step shows it (How many, or Plates).
+    const cnt = { 'data-kpart': 'count' }, pl = { 'data-kpart': 'plates' };
+    box.replaceChildren(el('div', { class: 'kitproj', id: 'kitproj', ...cnt }), el('div', { class: 'kithead' }, el('b', {}, 'How many of each?'), el('span', { class: 'dims', id: 'kittotal' }),
         el('button', { class: 'linkbtn', id: 'kitsave', onclick: saveKit, title: 'Keep these counts, the split and colours for this file' }, 'Save'),
-        el('button', { class: 'linkbtn', onclick: clearKit }, 'Clear all')),
-      ...rows, el('div', { class: 'kitsplit', id: 'kitsplit' }), el('div', { class: 'kitnav', id: 'kitnav' }),
-      el('button', { class: 'btn', id: 'kitall', onclick: sliceAllPlates }), el('p', { class: 'note', id: 'kitnote' }));
+        el('button', { class: 'linkbtn', onclick: clearKit, ...cnt }, 'Clear all')),
+      el('div', cnt, ...rows), el('div', { class: 'kitsplit', id: 'kitsplit', ...pl }), el('div', { class: 'kitnav', id: 'kitmode', ...pl }), el('div', { class: 'kitnav', id: 'kitnav', ...pl }),
+      el('button', { class: 'btn', id: 'kitall', onclick: sliceAllPlates, ...pl }), el('p', { class: 'note', id: 'kitnote', ...pl }));
   }
   const total = kitTotal(kit), mine = kitCounts(kit).reduce((a, b) => a + b, 0);
   const plates = state.layout ? state.layout.length : 1;
@@ -2570,6 +2860,12 @@ function renderKit() {
   renderSplit(kit);
   D('kitnav').replaceChildren(...(plates > 1 ? state.layout.map((pl, k) =>
     el('button', { class: 'pill' + (k === state.plateIdx ? ' cur' : ''), onclick: () => showPlate(kit, state.layout, k) }, `Plate ${k + 1} · ${pl.length}`)) : []));
+  // How parts go onto plates, and topping the last plate up with more of the picked parts.
+  const mode = (label, on, fill) => el('button', { class: 'pill' + (on ? ' cur' : ''), onclick: () => { kit.fillFirst = fill; relayoutKit(); render(); } }, label);
+  D('kitmode').replaceChildren(...(mine ? [
+    ...(plates > 1 ? [mode('Share evenly between plates', !kit.fillFirst, false), mode('Fill each plate', !!kit.fillFirst, true)] : []),
+    el('button', { class: 'pill', onclick: fillPlates, title: 'Add more of the parts you picked until ' + (plates > 1 ? 'every plate is' : 'the plate is') + ' full' }, plates > 1 ? `Fill up all ${plates} plates` : 'Fill up the plate'),
+  ] : []));
   D('kitall').hidden = plates < 2;
   D('kitall').textContent = `Slice all ${plates} plates (one file each)`;
   D('kitnote').textContent = plates > 1 ? 'Each plate is its own print. Slice the one shown, or all of them as separate files.'
@@ -2620,6 +2916,7 @@ async function refreshCoin() {
 }
 
 async function sample(kind) {
+  wz.fresh = true;
   if (kind === 'coin' || kind === 'b') {
     let font;
     font = await getFont();
@@ -2646,6 +2943,8 @@ async function sample(kind) {
 const fileInput = document.getElementById('file');
 document.getElementById('pick').onclick = () => fileInput.click();
 document.getElementById('change').onclick = () => {
+  wz.at = 'file';
+  renderWizard();
   try { localStorage.removeItem('beige-open'); } catch {}
   document.getElementById('drop').classList.remove('hidden');
   document.getElementById('fileinfo').classList.add('hidden');
@@ -2754,6 +3053,7 @@ async function refreshInfo() {
       else { rebuild(); render(); }
     }
     document.getElementById('connname').textContent = p ? shortName(p.label) : 'Printer';
+    renderStart();   // this printer may not do every bed check, park or flow option
     const c = net.info.connection;
     net.configured = !!(c.ip && (c.serial || p?.fields.indexOf('serial') < 0));
     const problems = p?.problems || [];
@@ -2852,7 +3152,7 @@ function guessPairs(s) {
   const est = estimate();
   return [['Model', s.model], ['Quality', `${GOALS[state.goal].label} · ${s.layer_height} mm`],
     ['Walls / infill', `${s.wall_loops} · ${s.sparse_infill_density}`], ['Supports', s.enable_support ? `${supportPlan().label} · ${s.support_top_z_distance} mm gap` : 'none'],
-    ['Bed grip', state.brim || state.start.grip === 'brim' ? 'full brim, 5 mm' : state.start.grip === 'ears' ? 'ears on sharp corners' : 'none'], ['Skirt', state.start.skirt && !state.brim ? `${GOALS[state.goal].skirt} loop${GOALS[state.goal].skirt > 1 ? 's' : ''}, 2 mm out` : 'none'], isMulti() ? ['Colours', `${state.colors.length}`] : ['Filament', `Slot ${s.filament_slot} · ${s.filament_type}`],
+    ['Bed grip', state.brim || state.start.grip === 'brim' ? 'full brim, 5 mm' : state.start.grip === 'ears' ? 'ears on sharp corners' : 'none'], ['Skirt', state.start.skirt && !state.brim ? `${GOALS[state.goal].skirt} loop${GOALS[state.goal].skirt > 1 ? 's' : ''}, 2 mm out` : 'none'], isMulti() ? ['Colours', `${shownColors().length}`] : ['Filament', `Slot ${s.filament_slot} · ${s.filament_type}`],
     ['Time', '~' + fmtTime(est.secs)], ['Weight', `~${est.grams.toFixed(0)} g`]];
 }
 
@@ -2950,6 +3250,7 @@ async function sliceAllPlates() {
   try {
     for (let k = 0; k < n; k++) {
       showPlate(kit, layout, k);
+      syncSlot();
       D('dlgtitle').textContent = `Slicing plate ${k + 1} of ${n}…`;
       const s = settings();
       D('dlgcode').textContent = JSON.stringify(s, null, 2);
@@ -2972,7 +3273,7 @@ function showAllPlates(done) {
     btn.disabled = true; btn.textContent = 'Saving…';
     job = d.job;
     try {
-      await postJSON(`/api/job/${d.job.job}/send`, { start: false, level: state.start.bed === 'normal', flow: !!state.start.flow, slots: slotMapping() });
+      await postJSON(`/api/job/${d.job.job}/send`, { start: false, level: bedMode() === 'normal', flow: flowOn(), slots: slotMapping() });
       btn.textContent = 'Saved ✓'; d.saved = true;
       projectSent(d.job);
     } catch (e) { btn.disabled = false; btn.textContent = 'Save to printer'; D('dlgmsg').textContent = `Plate ${d.k + 1}: ${e.message}`; D('dlgmsg').hidden = false; throw e; }
@@ -3015,12 +3316,12 @@ function showSliced(s, extra = {}) {
 ];
   if (isMulti()) {
     for (const t of usedTools()) {
-      const c = state.colors.find(c => c.tool === t), sl = c && SLOTS[c.slot], g = st.grams_per_color?.[t];
+      const c = state.colors.find(c => colTool(c) === t), sl = c && SLOTS[c.slot], g = st.grams_per_color?.[t];
       pairs.push([c ? c.name : `Filament ${t + 1}`, `${sl ? `slot ${c.slot + 1} · ${sl.label}` : 'no slot'}${g != null ? ` · ${g.toFixed(1)} g` : ''}`]);
     }
-    const skipped = state.colors.filter(c => !usedTools().includes(c.tool)).map(c => c.name);
+    const skipped = state.colors.filter(c => !usedTools().includes(colTool(c))).map(c => c.name);
     if (skipped.length) pairs.push(['Not used', skipped.join(', ')]);
-    const usedC = state.colors.filter(c => usedTools().includes(c.tool));
+    const usedC = state.colors.filter(c => usedTools().includes(colTool(c)));
     const shared = usedC.filter((c, i) => usedC.findIndex(d => d.slot === c.slot) !== i);
     if (shared.length) extra.warn = `${shared.map(c => c.name).join(', ')} share a slot with another colour, so those parts print in the same colour. Load another spool to keep them apart.`;
   } else {
@@ -3058,7 +3359,7 @@ function showSliced(s, extra = {}) {
 // loaded slot (painted 3MFs often list more colours than they use).
 // Returns true if that changed a material, so the file needs slicing again.
 function remapUsed() {
-  const used = state.colors.filter(c => (state.usedTools || []).includes(c.tool));
+  const used = state.colors.filter(c => (state.usedTools || []).includes(colTool(c)));
   const loaded = SLOTS.filter(s => s.loaded).length;
   const slots = used.map(c => c.slot);
   const clash = new Set(slots).size < slots.length || used.some(c => !SLOTS[c.slot]?.loaded);
@@ -3069,15 +3370,24 @@ function remapUsed() {
 }
 
 // Slicer filament indexes the sliced file really uses.
-const usedTools = () => job?.stats?.colors_used || (state.colors || []).map(c => c.tool);
+const usedTools = () => job?.stats?.colors_used || (state.colors || []).map(colTool);
 
 // What the printer needs to know: which IFS slot feeds each colour in the file.
+// Which slot feeds each colour, sent with the job (Flashforge reads it; others ignore
+// it). The G-code itself already uses T0 = slot 1 ... T3 = slot 4 on every printer
+// (server to_heads), so a colour's tool number IS its slot.
 function slotMapping() {
-  if (!net.live) return null;
-  if (!isMulti() && !(state.colors && state.colors.length)) {
-    const slot = SLOTS[state.slot];
-    return slot.slotId ? [{ tool: 0, slot: slot.slotId, material: slot.label, color: slot.color }] : null;
+  if (!state.project) {
+    const tools = job?.stats?.colors_used || [state.slot];
+    return tools.map(t => {
+      const sl = SLOTS[t];
+      if (!sl || !sl.loaded) throw new Error(`Slot ${t + 1} is empty. Pick a loaded slot, then slice again.`);
+      const c = (state.colors || []).find(c => c.slot === t);
+      return { tool: t, slot: sl.slotId || t + 1, material: sl.label, color: sl.color, toolColor: c?.color || sl.color };
+    });
   }
+  // A painted 3MF keeps the file's own colour order, so map each of those.
+  if (!net.live) return null;
   return usedTools().map(t => {
     const c = isMulti() ? state.colors.find(c => c.tool === t) : { slot: state.slot, color: SLOTS[state.slot].color, name: 'The model' };
     const sl = c && SLOTS[c.slot];
@@ -3092,21 +3402,23 @@ async function sendJob(s, start = true) {
   if (!start) {
     dlgShow({ title: 'Saving to the printer…', note: 'Uploading over Wi-Fi. Nothing starts.', buttons: [], busy: true });
     try {
-      await postJSON(`/api/job/${job.job}/send`, { start: false, level: state.start.bed === 'normal', flow: !!state.start.flow, slots });
+      await postJSON(`/api/job/${job.job}/send`, { start: false, level: bedMode() === 'normal', flow: flowOn(), slots });
       projectSent(job);
       dlgShow({ title: 'Saved on the printer', pairs: [['File', job.filename]],
-        note: 'When the printer is free, start it from its screen (Files). It asks which slot feeds each colour. ' +
-          "The quick bed check, soak and park are in the file already. The printer's own whole-bed check and flow calibration are picked on its screen.",
+        note: caps()?.station !== false
+          ? 'When the printer is free, start it from its screen (Files). It asks which slot feeds each colour. ' +
+            "The quick bed check, soak and park are in the file already. The printer's own whole-bed check and flow calibration are picked on its screen."
+          : 'When the printer is free, start it from its screen or its web page. The bed check, soak and park are in the file already.',
         buttons: [closeBtn('Done')] });
     } catch (e) {
       showSliced(s, { title: 'Not saved', msg: e.message + (/busy/i.test(e.message) ? " This printer won't take files while it's printing. Use Save G-code (for USB) instead, or wait." : '') });
     }
     return;
   }
-  dlgShow({ title: 'Sending to the printer…', note: state.start.bed === 'normal' ? 'Uploading over Wi-Fi. The printer checks the bed, then starts.' : 'Uploading over Wi-Fi, then it starts.', buttons: [], busy: true });
+  dlgShow({ title: 'Sending to the printer…', note: bedMode() === 'normal' ? 'Uploading over Wi-Fi. The printer checks the bed, then starts.' : 'Uploading over Wi-Fi, then it starts.', buttons: [], busy: true });
   try {
     const r = await postJSON(`/api/job/${job.job}/send`, {
-      start: true, level: state.start.bed === 'normal', flow: !!state.start.flow,
+      start: true, level: bedMode() === 'normal', flow: flowOn(),
       slots,
     });
     state.sentJob = { job: job.job, filename: job.filename };
@@ -3518,7 +3830,17 @@ async function planBatch() {
   batmsg(''); D('batgo').disabled = true; D('batgo').textContent = 'Slicing…';
   D('batplan').replaceChildren(el('p', { class: 'note' }, `Slicing ${total} for ${picked.length} printer${picked.length > 1 ? 's' : ''}. Each one slices with its own profile, so this takes a minute.`));
   try {
-    const s = { ...settings(), batch_total: total, batch_printers: picked, layer_04: GOALS[state.goal].layer04 };
+    // Which slot each printer prints from: yours on this printer; on the others, the
+    // spool you set there closest to this one (same material, nearest colour).
+    const here = net.info?.printer, sp = SLOTS[state.slot], batch_slots = {};
+    for (const pid of picked) {
+      if (pid === here) { batch_slots[pid] = state.slot; continue; }
+      const list = mySpoolStore[pid];
+      if (!list?.length) continue;
+      const same = list.map((x, i) => [x, i]).filter(([x]) => normMat(x.label) === sp.mat);
+      if (same.length) batch_slots[pid] = same.sort((a, b) => hexDist(sp.color, a[0].color) - hexDist(sp.color, b[0].color))[0][1];
+    }
+    const s = { ...settings(), batch_total: total, batch_printers: picked, layer_04: GOALS[state.goal].layer04, batch_slots, batch_color: sp.color };
     const headers = { 'Content-Type': 'application/octet-stream', 'X-Settings': b64(JSON.stringify(s)) };
     const thumb = thumbPNG(); if (thumb) headers['X-Thumb'] = thumb;
     batch.plan = await api('/api/batch/plan?name=' + encodeURIComponent(state.name || 'model.stl'), { method: 'POST', headers, body: toSTL(current.g) });
@@ -3542,9 +3864,9 @@ function showBatchPlan() {
       el('div', { style: 'font-weight:900' }, `${p.label} · ${p.count}×`),
       p.preview ? el('img', { src: 'data:image/png;base64,' + p.preview, style: 'width:100%;display:block;margin:6px 0' }) : '',
       el('div', { class: 'note' }, `~${fmtTime(p.time)} · ${(p.grams || 0).toFixed(0)} g · ${p.nozzle} mm, ${p.layer} mm layers`),
-      p.slot ? el('div', { class: 'note' }, `Slot ${p.slot.slot}: ${p.slot.material}${p.slot.matched ? '' : ' (no matching filament loaded, check it)'}`) : '',
+      p.slot ? el('div', { class: 'note' }, `Prints from slot ${p.slot.slot}: ${p.slot.material}${p.slot.matched ? '' : ' (no matching spool set for this printer, check it)'}`) : '',
       p.learned ? '' : el('div', { class: 'note' }, 'Time from the slicer. It gets sharper after a few prints on this printer.'),
-      ...(p.notes || []).map(n => el('div', { class: 'note' }, n))));
+      ...[...(p.notes || []), ...(p.slot?.note && !(p.notes || []).includes(p.slot.note) ? [p.slot.note] : [])].map(n => el('div', { class: 'note' }, n))));
   }
   kids.push(grid);
   if (plates.length) kids.push(el('label', { style: 'display:flex;gap:8px;align-items:center;margin-top:12px;font-weight:700' },
@@ -3588,7 +3910,8 @@ function showBatchResults() {
       return el('div', { class: 'row', style: 'justify-content:space-between;gap:8px;border-top:2px solid var(--ink);padding:8px 0;margin:0' },
         el('div', {}, el('div', { style: 'font-weight:900' }, `${p.label} · ${p.count}×`),
           el('div', { class: r.ok || r.sending ? 'note' : 'msg', style: 'margin:0' },
-            r.sending ? 'Sending…' : r.ok ? (r.message || 'Started') : (r.error || 'Not sent'))),
+            r.sending ? 'Sending…' : r.ok ? (r.message || 'Started') : (r.error || 'Not sent')),
+          p.slot?.note ? el('div', { class: 'note', style: 'margin:0' }, p.slot.note) : ''),
         r.sending ? '' : el('button', { class: 'btn' + (r.ok ? '' : ' primary'), onclick: () => again(p) }, r.ok ? 'Print again' : 'Try again'));
     }),
     el('p', { class: 'note' }, 'These use the files already sliced, so they send straight away. They\'re kept until Beige Slicer closes.'));
@@ -3675,10 +3998,14 @@ async function reopenLast() {
   let name = null;
   try { name = localStorage.getItem('beige-open'); } catch {}
   if (!name || state.base) return;
-  try {
-    const r = (await recentAll()).find(x => x.name === name);
-    if (r) await loadFile(r.files.map(f => new File([f.data], f.name)));
-  } catch {}
+  let r;
+  try { r = (await recentAll()).find(x => x.name === name); } catch {}
+  if (!r) return;
+  // Ask first: a big set can take a while to open, and you may want something new.
+  const open = () => { dlg.close(); loadFile(r.files.map(f => new File([f.data], f.name))).catch(() => {}); };
+  const fresh = () => { dlg.close(); try { localStorage.removeItem('beige-open'); } catch {} };
+  dlgShow({ title: 'Pick up where you left off?', msg: `Last time you had ${name} open.`,
+    buttons: [el('button', { class: 'btn', onclick: fresh }, 'Start something new'), el('button', { class: 'btn primary', onclick: open }, 'Keep working on it')] });
 }
 window.__app = { state, sample, fixAll, loadFile, getIssues: () => state.base ? getIssues() : [], geometry: () => current && current.g, supportPlan: () => supportPlan() };
 document.getElementById('boot')?.remove();

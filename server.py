@@ -172,9 +172,20 @@ def _relocate(pid, driver, pc):
         LOOKING.discard(pid)
 
 
+def default_pid(cfg=None):
+    """The printer you picked if it still exists, else the first ready one, else the first."""
+    cfg = cfg if cfg is not None else load_config()
+    if cfg.get("printer") in PRINTERS:
+        return cfg["printer"]
+    for k, v in PRINTERS.items():
+        if v.get("ready"):
+            return k
+    return next(iter(PRINTERS))
+
+
 def current_printer():
     cfg = load_config()
-    pid = cfg.get("printer") if cfg.get("printer") in PRINTERS else "ad5x"
+    pid = default_pid(cfg)
     return pid, PRINTERS[pid], printer_cfg(cfg, pid)
 
 
@@ -193,6 +204,9 @@ def configured_printers():
 def leftover_job_hint(printer, err):
     """The AD5X says "busy" while its screen still shows the last job as
     cancelled or finished. Say what to tap instead of just "busy"."""
+    # The text below is Flashforge-specific, so other printers just get the plain error.
+    if not isinstance(printer, connect.Flashforge):
+        return str(err)
     try:
         state = printer.status().get("state")
     except Exception:
@@ -245,6 +259,25 @@ def safe_name(name):
     base = re.sub(r"[^A-Za-z0-9._-]+", "_", base).strip("._") or "model"
     # Short names read better on the printer's screen.
     return (base[:30].rstrip("._-") or "model") + ".gcode"
+
+
+
+def to_heads(pdef, parts, materials, tool_slots):
+    """One rule for every printer: the slot you pick is the one it prints from, and
+    it's written into the G-code itself (T0 = slot 1 ... T3 = slot 4). So a U1, a
+    Klipper toolchanger, an AD5X or a G-code file saved to USB all agree. Flashforge
+    also gets the same choice when the job is sent (materialMappings, toolId = slot).
+    Each part goes on its picked slot, with that slot's material."""
+    n = pdef.get("slots", 1)
+    if not tool_slots or n < 2:
+        return parts, materials
+    heads = [int(h) for h in tool_slots]
+    remapped = [materials[0]] * n
+    for t, h in enumerate(heads):
+        if 0 <= h < n and t < len(materials):
+            remapped[h] = materials[t]
+    parts = [(stl, heads[t] if t < len(heads) and 0 <= heads[t] < n else t) for stl, t in parts]
+    return parts, remapped
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -352,13 +385,19 @@ class Handler(BaseHTTPRequestHandler):
         allcfg = load_config()
         for k, v in PRINTERS.items():
             pc = printer_cfg(allcfg, k)
+            drv, so = v["connection"]["driver"], v.get("start_options") or {}
             printers.append({"id": k, "label": v["label"], "ready": v.get("ready", False), "note": v.get("note"),
                              "bed": v["bed"], "slots": v["slots"], "problems": slicer.check(v),
                              "fields": v["connection"]["fields"], "help": v["connection"].get("help"),
                              "materials": list(v["slicer"]["filaments"].keys()),
                              "nozzles": slicer.nozzles(v), "tested": v.get("tested"),
                              "custom": bool(v.get("custom")), "from": v.get("from"),
-                             "driver": v["connection"]["driver"],
+                             "driver": drv,
+                             # What this printer can do, so the app hides options it can't use.
+                             "caps": {"quick_bed": bool(so.get("quick_mesh")), "bed_skip": drv == "flashforge",
+                                      "flow": drv == "flashforge", "park": bool(so.get("park_end")),
+                                      "bed_scan": drv == "flashforge", "bed_map": drv in ("flashforge", "moonraker"),
+                                      "station": drv == "flashforge"},
                              "connection": {"ip": pc.get("ip", ""), "serial": pc.get("serial", ""),
                                             "port": pc.get("port", ""), "hasCheckCode": bool(pc.get("checkCode")),
                                             "nozzle": nozzle_of(k, pc)}})
@@ -483,7 +522,7 @@ class Handler(BaseHTTPRequestHandler):
                     cfg = load_config()
                     (cfg.get("printers") or {}).pop(pid, None)
                     if cfg.get("printer") == pid:
-                        cfg["printer"] = "ad5x"
+                        cfg["printer"] = default_pid(cfg)
                         save_config(cfg)
                     return self._json({"ok": True})
                 return self._json({"error": "That isn't one of your added printers."}, 400)
@@ -513,7 +552,7 @@ class Handler(BaseHTTPRequestHandler):
         if body.get("printer") in PRINTERS and body.get("select", True):
             cfg["printer"] = body["printer"]
         pid = body["printer"] if body.get("printer") in PRINTERS else (
-            cfg.get("printer") if cfg.get("printer") in PRINTERS else "ad5x")
+            default_pid(cfg))
         own = cfg["printers"].setdefault(pid, {})
         for k in ("ip", "serial", "port"):
             if k in body:
@@ -557,6 +596,8 @@ class Handler(BaseHTTPRequestHandler):
         if not settings.get("project") and any(len(stl) < 84 for stl, _ in parts):
             raise ValueError("No model was sent.")
         materials = settings.get("materials") or [settings.get("filament_type")]
+        if not settings.get("project"):
+            parts, materials = to_heads(pdef, parts, materials, settings.get("tool_slots"))
         name = (q.get("name") or ["model.stl"])[0]
         project = None
         if settings.get("project"):
@@ -651,16 +692,31 @@ class Handler(BaseHTTPRequestHandler):
             mat_key, _ = slicer.filament_for(pdn, material)
             s["materials"] = [mat_key]
             s["filament_type"] = mat_key
-            slot = batch.pick_slot(st, material) if st and st.get("hasStation") else None
-            rows.append({"id": pid, "pdef": pdn, "cfg": pc, "settings": s, "slot": slot, "nozzle": noz,
+            # The slot each printer prints from: the one you picked for it in the app
+            # (batch_slots, 0-based), else the closest match to your colour and material.
+            want_slot = (base.get("batch_slots") or {}).get(pid)
+            slot, heads = None, None
+            if st and st.get("hasStation"):
+                slot = batch.pick_slot(st, material, None if want_slot is None else int(want_slot) + 1, base.get("batch_color"))
+            elif pdn.get("slots", 1) > 1:
+                h = int(want_slot) if want_slot is not None and 0 <= int(want_slot) < pdn["slots"] else 0
+                slot = {"tool": h, "slot": h + 1, "material": mat_key, "matched": want_slot is not None, "picked": True, "in_file": True}
+            if slot and pdn.get("slots", 1) > 1:
+                # Same rule as a normal slice: the slot goes into the G-code (T0 = slot 1).
+                heads = [int(slot["slot"]) - 1]
+                slot = {**slot, "tool": heads[0]}
+            rows.append({"id": pid, "pdef": pdn, "cfg": pc, "settings": s, "slot": slot, "heads": heads, "nozzle": noz,
                          "room": batch.bed_room(size, pdn.get("bed") or [220, 220])})
         if not rows:
             return self._json({"printers": [], "skipped": skipped, "left": total, "total": total, "finish": 0})
 
         # 1. One copy on each printer: how long does a copy really take there?
+        def parts_of(r):
+            return to_heads(r["pdef"], [(stl, 0)], r["settings"]["materials"], r["heads"])
+
         def one(r):
-            res = slicer.slice_parts(r["pdef"], [(stl, 0)], {**r["settings"], "copies": 1},
-                                     r["settings"]["materials"], slicer.new_workdir())
+            ps, mats = parts_of(r)
+            res = slicer.slice_parts(r["pdef"], ps, {**r["settings"], "copies": 1}, mats, slicer.new_workdir())
             return r["id"], res
         with ThreadPoolExecutor(4) as ex:
             singles = dict(ex.map(one, rows))
@@ -681,8 +737,8 @@ class Handler(BaseHTTPRequestHandler):
             n = counts[r["id"]]
             if n == 1:
                 return r["id"], singles[r["id"]]
-            res = slicer.slice_parts(r["pdef"], [(stl, 0)], {**r["settings"], "copies": n},
-                                     r["settings"]["materials"], slicer.new_workdir())
+            ps, mats = parts_of(r)
+            res = slicer.slice_parts(r["pdef"], ps, {**r["settings"], "copies": n}, mats, slicer.new_workdir())
             return r["id"], res
         with ThreadPoolExecutor(4) as ex:
             plates = dict(ex.map(plate, [r for r in rows if counts[r["id"]] > 0]))
@@ -713,7 +769,7 @@ class Handler(BaseHTTPRequestHandler):
                             "start": r["settings"].get("start") or {}, "est_print": st.get("time"),
                             "bed_temp": st.get("bed_temp"), "grams": st.get("grams"),
                             "goal": r["settings"].get("goal"), "thumb": thumb, "batch": batch_id,
-                            "slot": r["slot"], "copies": fit}
+                            "slot": None if (r["slot"] or {}).get("in_file") else r["slot"], "copies": fit}
             try:
                 preview = base64.b64encode(plateview.render_plate(
                     res["gcode"], r["pdef"].get("bed") or [220, 220], 480, 360, (200, 190, 170))).decode()
@@ -723,7 +779,9 @@ class Handler(BaseHTTPRequestHandler):
                         "room": r["room"], "job": job_id, "filename": fname, "time": round(real),
                         "slicer_time": est, "grams": st.get("grams"), "nozzle": r["nozzle"],
                         "layer": r["settings"].get("layer_height"), "slot": r["slot"],
-                        "learned": r["learned"], "notes": res.get("notes") or [], "preview": preview})
+                        "learned": r["learned"], "preview": preview,
+                        # A note about the slot (e.g. the picked one was empty) goes with the slicer's notes.
+                        "notes": (res.get("notes") or []) + ([r["slot"]["note"]] if (r["slot"] or {}).get("note") else [])})
         return self._json({"batch": batch_id, "total": total, "left": left, "printers": out, "skipped": skipped,
                            "finish": max([p.get("time") or 0 for p in out] or [0])})
 
@@ -816,11 +874,11 @@ class Handler(BaseHTTPRequestHandler):
         if SCAN[0] and SCAN[0].state in ("starting", "scanning"):
             raise ValueError("A bed scan is already running.")
         if pdef["connection"]["driver"] != "flashforge":
-            raise ValueError("Bed scan only works on the AD5X for now.")
+            raise ValueError("Bed scan only works on Flashforge printers for now.")
         st = printer.status()
         if st.get("state") not in ("ready", "completed", "standby", "complete"):
             raise connect.PrinterError(leftover_job_hint(printer, "The printer's busy. Try when it's free."))
-        lo, hi = (pdef.get("start_options") or {}).get("mesh_limits", [15, 205])
+        lo, hi = (pdef.get("start_options") or {}).get("mesh_limits", [15, min(pdef["bed"][:2]) - 15])
         points = bedscan.grid(lo, hi)
         bed = int(body.get("bed") or 50)
         path = bedscan.build_file(slicer, pdef, slicer.new_workdir(), points, bed)

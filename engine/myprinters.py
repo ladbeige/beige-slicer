@@ -243,6 +243,10 @@ def build(app, machine, process=None, driver="moonraker", label=None):
     h = float(_first(m.get("printable_height")) or 250)
     nozzle = str(_first(m.get("nozzle_diameter")) or "0.4")
     extruders = len(m.get("nozzle_diameter") or [1]) if isinstance(m.get("nozzle_diameter"), list) else 1
+    # One nozzle fed by a multi-material unit (AMS style) still has several colours to pick from.
+    smm = _first(m.get("single_extruder_multi_material"))
+    if extruders == 1 and str(smm).strip().lower() in ("1", "true"):
+        extruders = 4
     drv = DRIVERS.get(driver) or DRIVERS["moonraker"]
     entry = {
         "label": label or re.sub(r"\s*-\s*Copy$", "", machine),
@@ -255,6 +259,10 @@ def build(app, machine, process=None, driver="moonraker", label=None):
         "connection": {"driver": driver, "fields": drv["fields"], "help": drv["help"]},
         "from": {"app": APPS[app]["label"], "machine": machine, "process": process},
     }
+    # Some beds are centred on 0,0; the slicer needs to know where the corner is.
+    minx, miny = min(p[0] for p in pts), min(p[1] for p in pts)
+    if minx or miny:
+        entry["bed_origin"] = [round(minx, 2), round(miny, 2)]
     if APPS[app].get("replace"):
         entry["slicer"]["start_gcode_replace"] = APPS[app]["replace"]
     if APPS[app].get("profiles"):

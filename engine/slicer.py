@@ -135,6 +135,14 @@ def _str(v):
     return str(v)
 
 
+def _plates(f):
+    """Bed types to write a temperature for: the four Orca has always had, plus
+    ones this slicer version knows (supertack) only if the profile already has them.
+    "textured_cool" isn't an Orca key, so it's gone."""
+    return ("cool", "eng", "hot", "textured") + tuple(
+        p for p in ("supertack",) if f"{p}_plate_temp" in f)
+
+
 def filament_for(printer, material):
     table = printer["slicer"]["filaments"]
     m = (material or "PLA").upper()
@@ -144,6 +152,13 @@ def filament_for(printer, material):
     for key in ("SILK", "MATTE", "PETG", "TPU", "ABS", "ASA", "PLA"):
         if key in m and key in table:
             return key, table[key]
+    # A strong/flexible material with no profile must not quietly print on PLA
+    # settings (wrong temps ruin the print, or the nozzle). Plain PLA-ish names are fine.
+    for fam in ("ABS", "ASA", "PETG", "TPU", "NYLON", "PA", "PC"):
+        hit = fam in m if len(fam) > 2 else re.search(r"(^|[^A-Z])" + fam + r"([^A-Z]|$)", m)
+        if hit and fam not in table:
+            raise ValueError(f"{printer['label']} has no {fam} filament profile, so Beige can't slice {fam} for it. "
+                             f"Pick another material, or add a {fam} profile in Orca.")
     return "PLA", table["PLA"]
 
 
@@ -158,10 +173,12 @@ _MOVE = re.compile(r"^G[123] [^;]*")
 _AXIS = re.compile(r"([XYE])(-?[\d.]+)")
 
 
-def off_bed(gcode_path, bed):
+def off_bed(gcode_path, bed, origin=(0, 0)):
     """Every printed (extruding) move must land on the bed. Returns a short
-    description of what's off it, or "" when everything fits."""
-    lo_x, lo_y, hi_x, hi_y = -1.0, -2.5, bed[0] + 1.0, bed[1] + 1.0   # the purge line runs at Y -1.4
+    description of what's off it, or "" when everything fits. origin is the
+    bed's min corner (custom printers can have it below 0)."""
+    ox, oy = origin
+    lo_x, lo_y, hi_x, hi_y = ox - 1.0, oy - 2.5, ox + bed[0] + 1.0, oy + bed[1] + 1.0
     x = y = 0.0
     feature, bad = "", {}
     with open(gcode_path, encoding="utf-8", errors="replace") as f:
@@ -176,6 +193,9 @@ def off_bed(gcode_path, bed):
             x = float(v.get("X", x))
             y = float(v.get("Y", y))
             moved = "X" in v or "Y" in v      # a move that only pushes filament prints nothing new
+            # Start/end purge lines are allowed past the edge (some printers purge at Y -3).
+            if feature in ("", "Custom"):
+                continue
             if moved and float(v.get("E", 0)) > 0 and not (lo_x <= x <= hi_x and lo_y <= y <= hi_y):
                 bad[feature or "print"] = (round(x), round(y))
     return ", ".join(f"{k} (around X {p[0]}, Y {p[1]})" for k, p in bad.items())
@@ -204,7 +224,7 @@ def _scan_boxes(lines):
     return tower, rest
 
 
-def fix_tower(gcode_path, bed):
+def fix_tower(gcode_path, bed, origin=(0, 0)):
     """Orca leaves the colour-change tower at its default spot (X 165, Y 250)
     when slicing from the command line, which is off a 220 mm bed, and it can't
     be told otherwise. If the tower is off the bed, move every move that lands
@@ -215,11 +235,13 @@ def fix_tower(gcode_path, bed):
     tower, rest = _scan_boxes(lines)
     if not tower:
         return ""
-    if tower[0] >= 0 and tower[1] >= 0 and tower[2] <= bed[0] and tower[3] <= bed[1]:
+    ox, oy = origin
+    if tower[0] >= ox and tower[1] >= oy and tower[2] <= ox + bed[0] and tower[3] <= oy + bed[1]:
         return ""
     w, h = tower[2] - tower[0], tower[3] - tower[1]
     gap = 6
-    spots = [(bed[0] - w - gap, bed[1] - h - gap), (gap, bed[1] - h - gap), (bed[0] - w - gap, 8), (gap, 8)]
+    spots = [(ox + bed[0] - w - gap, oy + bed[1] - h - gap), (ox + gap, oy + bed[1] - h - gap),
+             (ox + bed[0] - w - gap, oy + 8), (ox + gap, oy + 8)]
     spot = None
     for sx, sy in spots:
         if not rest or sx + w + gap < rest[0] or sx - gap > rest[2] or sy + h + gap < rest[1] or sy - gap > rest[3]:
@@ -300,12 +322,15 @@ def slice_parts(printer, parts, settings, materials, workdir, project=None, scal
     out = work / "out"
     out.mkdir(parents=True, exist_ok=True)
     notes = []
+    origin = tuple(printer.get("bed_origin") or (0, 0))   # custom printers can have the bed's corner below 0
 
     machine = store.flatten(s["machine"])
     process = store.flatten(s["process"])
     # Start G-code fixes for profiles made for another Orca fork (the U1's uses
     # Snapmaker-only variables that plain OrcaSlicer can't read).
     for old, new in (s.get("start_gcode_replace") or {}).items():
+        if old not in (machine.get("machine_start_gcode") or ""):
+            print(f"start_gcode_replace: pattern not found for {printer['label']}", flush=True)
         machine["machine_start_gcode"] = (machine.get("machine_start_gcode") or "").replace(old, new)
     # Printer values pinned to what was tested on the real printer (say, the
     # AD5X's 0.8 mm retraction from Flashforge's own profile). Lists keep their
@@ -316,12 +341,15 @@ def slice_parts(printer, parts, settings, materials, workdir, project=None, scal
 
     # Layer height must stay inside what the machine allows.
     if "layer_height" in settings:
-        lo = float((machine.get("min_layer_height") or ["0.08"])[0])
-        hi = float((machine.get("max_layer_height") or ["0.28"])[0])
+        # Fall back on the nozzle size when the profile doesn't say (a 0.6 nozzle
+        # takes thicker layers than a 0.4). Never above 75% of the nozzle.
+        noz = float(_first(machine.get("nozzle_diameter")) or 0.4)
+        hi = min(float(_first(machine.get("max_layer_height")) or round(noz * 0.7, 2)), round(noz * 0.75, 2))
+        lo = float(_first(machine.get("min_layer_height")) or round(noz * 0.2, 2))
         want = float(settings["layer_height"])
         got = min(max(want, lo), hi)
         if got != want:
-            notes.append(f"Layer height set to {got} mm, the most this printer allows.")
+            notes.append(f"Layer height set to {got} mm, the {'most' if got < want else 'least'} this printer allows.")
         settings = {**settings, "layer_height": got}
 
     # Printer-specific fixes (the AD5X's gentler corners), before the goal settings.
@@ -344,6 +372,9 @@ def slice_parts(printer, parts, settings, materials, workdir, project=None, scal
     filaments, fil_files, mat_keys, fil_names = [], [], [], []
     for i, mat in enumerate(materials):
         mat_key, fil_name = filament_for(printer, mat)
+        asked = (mat or "PLA").upper()
+        if mat_key == "PLA" and not re.fullmatch(r"PLA\+?", asked):
+            notes.append(f"No {asked} profile for this printer, so it uses its PLA settings.")
         f = store.flatten(fil_name)
         for k, v in settings.items():
             if k in FILAMENT_KEYS:
@@ -363,7 +394,7 @@ def slice_parts(printer, parts, settings, materials, workdir, project=None, scal
         bed = (s.get("bed_temps") or {}).get(mat_key)
         if bed:
             # Every bed type, so it applies whichever plate the profile picks.
-            for plate in ("cool", "eng", "hot", "textured", "textured_cool"):
+            for plate in _plates(f):
                 f[f"{plate}_plate_temp"] = f[f"{plate}_plate_temp_initial_layer"] = [str(bed)]
         # Our own nozzle temperature for this material, if set (AD5X PLA: 230, fewer thin
         # lines and snags than Flashforge's 210).
@@ -374,7 +405,7 @@ def slice_parts(printer, parts, settings, materials, workdir, project=None, scal
         if settings.get("nozzle_temp"):
             f["nozzle_temperature"] = f["nozzle_temperature_initial_layer"] = [str(int(settings["nozzle_temp"]))]
         if settings.get("bed_temp"):
-            for plate in ("cool", "eng", "hot", "textured", "textured_cool"):
+            for plate in _plates(f):
                 f[f"{plate}_plate_temp"] = f[f"{plate}_plate_temp_initial_layer"] = [str(int(settings["bed_temp"]))]
         # Our own fan settings for this material: calmer than Flashforge's 100% all the time.
         for k, v in ((s.get("fans") or {}).get(mat_key) or {}).items():
@@ -448,11 +479,12 @@ def slice_parts(printer, parts, settings, materials, workdir, project=None, scal
             # in the back-right corner (the app keeps that corner free on laid-out plates;
             # fix_tower still moves it if a part is in the way).
             bw, bd = (printer.get("bed") or [220, 220])[:2]
+            ox, oy = origin
             tw = float(_first(process.get("prime_tower_width")) or 35)
             # The app can say where (a corner the parts leave free); else back right.
             spot = settings.get("tower_xy")
-            tx, ty = (float(spot[0]), float(spot[1])) if spot else (bw - tw - 6, bd - tw - 6)
-            tx, ty = min(max(tx, 2), bw - tw - 2), min(max(ty, 2), bd - tw - 2)
+            tx, ty = (float(spot[0]), float(spot[1])) if spot else (ox + bw - tw - 6, oy + bd - tw - 6)
+            tx, ty = min(max(tx, ox + 2), ox + bw - tw - 2), min(max(ty, oy + 2), oy + bd - tw - 2)
             process["wipe_tower_x"] = [f"{tx:g}"]
             process["wipe_tower_y"] = [f"{ty:g}"]
             (work / "process.json").write_text(json.dumps(process, indent=1), encoding="utf-8")
@@ -471,16 +503,16 @@ def slice_parts(printer, parts, settings, materials, workdir, project=None, scal
     gcode = work / "print.gcode"
     shutil.move(str(gcodes[0]), gcode)
     bed = printer.get("bed") or [220, 220]
-    tower_note = fix_tower(gcode, bed)
+    tower_note = fix_tower(gcode, bed, origin)
     if tower_note:
         notes.append(tower_note)
     stats = read_stats(gcode)
     _orca_stats(gcode, stats)
-    outside = off_bed(gcode, bed)
+    outside = off_bed(gcode, bed, origin)
     if outside:
         notes.append(f"Careful: part of this print is off the bed: {outside}. Don't send it; "
-                     "the printer would stop or crash. If it's the colour-change tower, open the 3MF in "
-                     "Orca-Flashforge and move the tower onto the bed.")
+                     "the printer would stop or crash. If it's the colour-change tower, make the model smaller "
+                     "or move it so the tower fits.")
         stats["off_bed"] = outside
     copies = int(settings.get("copies") or 1)
     if copies > 1 and not project:
@@ -493,7 +525,18 @@ def slice_parts(printer, parts, settings, materials, workdir, project=None, scal
                 notes.append(f"Only {fit} fit on the bed (you asked for {copies}), even turned to fit. "
                              f"Print the other {copies - fit} as a second plate.")
     used = [i for i, g in enumerate(stats.get("grams_per_color") or []) if g > 0]
-    stats["colors_used"] = used if used else list(range(len(materials)))
+    if not used and len(materials) > 1:
+        # No per-colour weights: read the tools the G-code really switches to (the
+        # settings block at the end lists every filament, so stop before it).
+        body = gcode.read_text(encoding="utf-8", errors="replace").split("; CONFIG_BLOCK_START")[0]
+        used = sorted({int(t) for t in re.findall(r"^T(\d+)\b", body, re.M) if int(t) < len(materials)})
+    if used:
+        stats["colors_used"] = used
+    elif parts and not project:
+        # Nothing readable in the G-code: the colours are the ones the parts were given.
+        stats["colors_used"] = sorted({t for _, t in parts})
+    else:
+        stats["colors_used"] = list(range(len(materials)))
     if len(stats["colors_used"]) > printer.get("slots", 1):
         raise ValueError(f"This model uses {len(stats['colors_used'])} colours. The printer has {printer.get('slots', 1)} slots.")
     stats.update({
@@ -526,6 +569,20 @@ def tune_gcode(name):
     return "\n".join(out) + "\n"
 
 
+def _start_anchor(start):
+    """Line index to insert soak / quick-mesh lines at, or None if there's no safe
+    spot. (a) after the first M190; else (b) after the last G28 that comes before
+    the first extruding move; else None (a one-line START_PRINT macro does it all
+    itself, and inserting at the top would run before anything is set up)."""
+    for i, l in enumerate(start):
+        if l.strip().startswith("M190"):
+            return i + 1
+    first_e = next((i for i, l in enumerate(start)
+                    if re.match(r"\s*G1\b[^;]*\bE", l)), len(start))
+    g28 = [i for i, l in enumerate(start[:first_e]) if l.strip().startswith("G28")]
+    return g28[-1] + 1 if g28 else None
+
+
 def apply_start_options(printer, machine, opts):
     """Add the usual start/end G-code tweaks to the machine profile.
 
@@ -536,14 +593,18 @@ def apply_start_options(printer, machine, opts):
     cfg = printer.get("start_options") or {}
     notes = []
     start = (machine.get("machine_start_gcode") or "").split("\n")
-    # Insert right after the bed reaches temperature (first M190).
-    at = next((i + 1 for i, l in enumerate(start) if l.strip().startswith("M190")), 0)
+    at = _start_anchor(start)
     add = []
     soak = int(opts.get("soak") or 0)
+    if soak > 0 and at is None:
+        notes.append("Heat soak isn't available for this printer: its start routine heats the bed itself.")
+        soak = 0
     if soak > 0:
         add += [f"; Beige Slicer: heat soak {soak // 60} min so the bed settles", f"G4 P{soak * 1000}"]
     if opts.get("bed") == "quick":
-        if cfg.get("quick_mesh"):
+        if cfg.get("quick_mesh") and at is None:
+            notes.append("Quick bed check isn't available for this printer: its start routine heats the bed itself.")
+        elif cfg.get("quick_mesh"):
             lo, hi = cfg.get("mesh_limits", [15, 205])
             add += [
                 "; Beige Slicer: quick bed check, 3x3 points over the print area only",

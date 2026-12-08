@@ -117,6 +117,8 @@ def scan():
                 if r:
                     found[r["ip"]] = r
         for f in ff.result():
+            # Only call it an AD5X when the name doesn't clearly say another model.
+            other = any(k in (f.get("name") or "").upper() for k in ("5M", "ADVENTURER 4", "ADVENTURER 3", "CREATOR", "GUIDER"))
             found[f["ip"]] = {"ip": f["ip"], "name": "Flashforge " + (f.get("name") or "printer"),
-                              "serial": f.get("serial", ""), "driver": "flashforge", "printer": "ad5x"}
+                              "serial": f.get("serial", ""), "driver": "flashforge", "printer": None if other else "ad5x"}
     return sorted(found.values(), key=lambda r: tuple(int(x) for x in r["ip"].split(".")))

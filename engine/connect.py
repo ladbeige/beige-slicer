@@ -133,7 +133,7 @@ class Flashforge:
         }
         # slot: one dict, or a list with one entry per colour in the model:
         # {"tool": 0-based colour, "slot": IFS slot 1-4, "material", "color" (spool), "toolColor" (model)}
-        slots = slot if isinstance(slot, list) else ([dict(slot, tool=0)] if slot else [])
+        slots = slot if isinstance(slot, list) else ([{"tool": 0, **slot}] if slot else [])
         if not start:
             # Saved, not started: no colour choices, so the printer asks for them
             # when you start the file from its screen.
@@ -367,7 +367,7 @@ class Moonraker:
                  "z": round(float(z), 4)} for j, row in enumerate(rows) for i, z in enumerate(row)]
 
     def status(self):
-        url = self.base + "/printer/objects/query?print_stats&display_status&extruder&heater_bed"
+        url = self.base + "/printer/objects/query?print_stats&display_status&virtual_sdcard&extruder&heater_bed"
         try:
             with urllib.request.urlopen(url, timeout=TIMEOUT) as r:
                 s = json.loads(r.read())["result"]["status"]
@@ -376,7 +376,8 @@ class Moonraker:
         return {
             "online": True, "name": "Klipper printer",
             "state": s.get("print_stats", {}).get("state", "unknown"),
-            "progress": s.get("display_status", {}).get("progress"),
+            # Some setups never fill display_status, so fall back to the file position.
+            "progress": s.get("display_status", {}).get("progress") or s.get("virtual_sdcard", {}).get("progress"),
             "file": s.get("print_stats", {}).get("filename"),
             "nozzle": s.get("extruder", {}).get("temperature"),
             "bed": s.get("heater_bed", {}).get("temperature"),
@@ -568,4 +569,7 @@ def connect(printer_def, cfg):
     conn = printer_def["connection"]
     if conn.get("default_port") and not cfg.get("port"):
         cfg = {**cfg, "port": conn["default_port"]}
+    if conn["driver"] not in DRIVERS:
+        raise PrinterError(f"Beige can't talk to this kind of printer yet ({conn['driver']}). "
+                           "Slice, then save the file and copy it over.")
     return DRIVERS[conn["driver"]](cfg)
