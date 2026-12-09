@@ -3206,7 +3206,7 @@ const b64 = str => btoa(String.fromCharCode(...new TextEncoder().encode(str)));
 function setConn(dot, text, full) {
   document.getElementById('conndot').className = 'dot ' + dot;
   document.getElementById('connstate').textContent = text;
-  document.getElementById('conn').title = full || text;
+  document.getElementById('conn').title = `Printer settings · ${full || text}`;
 }
 
 const shortName = label => label.replace(/^(Flashforge|Creality|Snapmaker|Bambu Lab|Prusa|Elegoo|Anycubic|Qidi|Sovol) /i, '');
