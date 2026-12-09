@@ -1116,7 +1116,7 @@ function analyze(g) {
   }
   // Small lips: group hanging faces into connected islands. An island only a
   // couple of mm wide (2 x area / outline length) prints fine without supports.
-  let smallOverhang = 0, roundOverhang = 0;
+  let smallOverhang = 0, roundOverhang = 0, bridgeOverhang = 0;
   if (overhang > 0) {
     const r = v => Math.round(v * 1000);
     const vk = i => `${r(p[i])},${r(p[i + 1])},${r(p[i + 2])}`;
@@ -1157,6 +1157,31 @@ function analyze(g) {
       o.z0 = Math.min(o.z0, fi.z0); o.z1 = Math.max(o.z1, fi.z1);
     }
     for (const e of edges.values()) if (e.faces.length === 1) islands.get(find(e.faces[0])).outline += e.len;
+    // Bridged roof: a flat, thin, narrow island whose whole outline has walls going
+    // DOWN from it is the roof of a hollow (a keycap underside). It bridges fine.
+    // A ledge or mushroom underside meets a wall going up, so it stays flagged.
+    const bridgeable = o => o.outline > 0 && o.flat >= 0.6 * o.area && o.z1 - o.z0 <= 1.5 && 4 * o.area / o.outline <= 20;
+    const anchorEdges = new Map();
+    if (faces <= 400000) {
+      for (const [key, e] of edges) {
+        if (e.faces.length !== 1) continue;
+        const o = islands.get(find(e.faces[0]));
+        if (!bridgeable(o)) continue;
+        const [kx, ky] = key.split('|').map(s => s.split(',').map(Number));
+        anchorEdges.set(key, { island: o, z: (kx[2] + ky[2]) / 2000, len: e.len });
+      }
+      if (anchorEdges.size) {
+        for (let f = 0; f < faces; f++) {
+          if (flags[f]) continue;
+          const k = [f * 9, f * 9 + 3, f * 9 + 6];
+          for (const [x, y, w] of [[0, 1, 2], [1, 2, 0], [2, 0, 1]]) {
+            const kx = vk(k[x]), ky = vk(k[y]);
+            const ae = anchorEdges.get(kx < ky ? kx + '|' + ky : ky + '|' + kx);
+            if (ae && p[k[w] + 2] < ae.z - 0.05) ae.island.anchored = (ae.island.anchored || 0) + ae.len;
+          }
+        }
+      }
+    }
     const clear = o => { for (const f of o.faces) { const fi = faceInfo(f); flags[f] = 0; overhang -= fi.area; if (fi.nz < -0.99) flatOverhang -= fi.area; } };
     for (const o of islands.values()) {
       const width = o.outline ? 2 * o.area / o.outline : Infinity;
@@ -1168,10 +1193,11 @@ function analyze(g) {
       const round = bend < 0.985 && o.flat < o.area * 0.5 && o.z1 - o.z0 <= 3;
       if (width <= 2.5) { clear(o); smallOverhang += o.area; }
       else if (round) { clear(o); roundOverhang += o.area; }
+      else if (anchorEdges.size && bridgeable(o) && (o.anchored || 0) >= 0.9 * o.outline) { clear(o); bridgeOverhang += o.area; }
     }
   }
   const s = new THREE.Vector3(); g.boundingBox.getSize(s);
-  return { area, overhang, flatOverhang, smallOverhang, roundOverhang, contact, volume: Math.abs(volume), size: s, flags };
+  return { area, overhang, flatOverhang, smallOverhang, roundOverhang, bridgeOverhang, contact, volume: Math.abs(volume), size: s, flags };
 }
 
 function countOpenEdges(g) {
@@ -1850,6 +1876,10 @@ function renderPanel() {
     rows.push(el('div', { class: 'check done' }, el('div', {},
       el('div', { class: 't' }, ico('check'), 'Holes and round bits are fine'),
       el('div', { class: 'd' }, 'OK: holes may print slightly oval'))));
+  if (current.a.bridgeOverhang > 0 && !issues.some(i => i.id === 'supports') && !state.supports)
+    rows.push(el('div', { class: 'check done' }, el('div', {},
+      el('div', { class: 't' }, ico('check'), 'Hollow undersides are fine'),
+      el('div', { class: 'd' }, 'The roof inside spans under 20 mm, it bridges across without supports'))));
   // Holes get fixed automatically when it slices (Windows repair, like Orca's "Fix model").
   if (state.openEdges > 0 && !state.project) rows.push(el('div', { class: 'check done' }, el('div', {},
     el('div', { class: 't' }, ico('check'), 'Model has holes, fixing it'),
@@ -2386,7 +2416,7 @@ function kitPlateAnalysis(g) {
   const faces = g.attributes.position.count / 3;
   if (ans.reduce((n, a) => n + a.flags.length, 0) !== faces) return null;
   const flags = new Uint8Array(faces);
-  const sum = { area: 0, overhang: 0, flatOverhang: 0, smallOverhang: 0, roundOverhang: 0, contact: 0, volume: 0 };
+  const sum = { area: 0, overhang: 0, flatOverhang: 0, smallOverhang: 0, roundOverhang: 0, bridgeOverhang: 0, contact: 0, volume: 0 };
   let at = 0;
   for (const a of ans) { flags.set(a.flags, at); at += a.flags.length; for (const k in sum) sum[k] += a[k]; }
   if (!g.boundingBox) g.computeBoundingBox();
