@@ -70,7 +70,7 @@ svg.ico { width: 1em; height: 1em; vertical-align: -0.14em; flex: none; }
 .brand .word small .by { display: block; margin-top: 3px; }
 .brand .word small { display: block; font: 600 12px/1 var(--mono); letter-spacing: .01em; text-transform: none; margin-top: 6px; color: var(--muted); }
 .pills { display: flex; }
-.pill { pointer-events: auto; background: var(--stock); border: 2px solid var(--ink); border-radius: 0; padding: 8px 12px; font: 500 12.5px/1 var(--mono); color: var(--ink); }
+.pill { display: inline-flex; align-items: center; white-space: nowrap; gap: 0; pointer-events: auto; background: var(--stock); border: 2px solid var(--ink); border-radius: 0; padding: 8px 12px; font: 500 12.5px/1 var(--mono); color: var(--ink); }
 .pills .pill + .pill { border-left: 0; }
 .pill b { font-weight: 700; }
 /* One pill per printer; about three fit, more scroll sideways. */
@@ -83,9 +83,10 @@ svg.ico { width: 1em; height: 1em; vertical-align: -0.14em; flex: none; }
 }
 .pill.cur, button.pill.cur:hover { background: var(--ink); color: var(--stock); }
 button.pill:hover { background: var(--ink); color: var(--stock); }
-.dot { display: inline-block; width: 9px; height: 9px; background: var(--muted); margin-right: 8px; vertical-align: 0; }
+.dot { display: inline-block; flex: none; width: 9px; height: 9px; background: var(--muted); margin-right: 8px; vertical-align: 0; }
 .dot.on { background: var(--ok); }
-.dot.busy { background: var(--orange); }
+.dot.busy { background: var(--orange); display: inline-block; margin: 0 8px 0 0; } /* beats the generic .busy bar rule */
+.sep { white-space: pre; }
 .dot.off { background: var(--warn); }
 .legend { position: absolute; left: 22px; bottom: 18px; font: 500 12px var(--mono); color: var(--ink); background: var(--stock); border: 2px solid var(--ink); padding: 7px 10px; z-index: 2; }
 .busy { display: flex; align-items: center; gap: 10px; margin: 2px 0 12px; font: 12px var(--mono); color: var(--muted); }
@@ -425,7 +426,7 @@ setTimeout(() => { const b = document.getElementById('boot'); if (!b) return;
     <div class="topbar">
       <div class="brand"><svg viewBox="0 0 34 34" aria-hidden="true"><rect x="3" y="24" width="28" height="6" fill="currentColor"/><rect x="6" y="16" width="22" height="6" fill="currentColor"/><rect x="10" y="8" width="14" height="6" fill="#e2531b"/></svg><div class="word">Beige<br>Slicer<small>for AD5X, K1C, U1 and more<span class="by">made by <a href="https://www.youtube.com/@ladbeige" id="madeby" title="@ladbeige on YouTube">@ladbeige</a></span></small></div></div>
       <span class="pills"><button class="pill" id="aboutbtn" title="About, what's new and settings">v1.2</button><button class="pill" id="watchbtn" title="Watch the printer">Watch</button>
-      <span class="fleetpills" id="fleetpills"><button class="pill cur" id="conn" title="Printer settings"><span class="dot" id="conndot"></span><b id="connname">Printer</b> · <span id="connstate">checking…</span></button></span></span>
+      <span class="fleetpills" id="fleetpills"><button class="pill cur" id="conn" title="Printer settings"><span class="dot" id="conndot"></span><b id="connname">Printer</b><span class="sep"> · </span><span id="connstate">checking</span></button></span></span>
     </div>
     <div class="empty" id="empty"><img src="me/printer.jpg" alt="" onerror="this.remove()"><b>Drop a model anywhere</b><span>STL or 3MF. Or grab one of mine on the right.</span></div>
     <div class="legend hidden" id="legend"><span></span>Red = hangs in the air</div>
@@ -3202,9 +3203,10 @@ async function api(path, opts = {}) {
 const postJSON = (path, body) => api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
 const b64 = str => btoa(String.fromCharCode(...new TextEncoder().encode(str)));
 
-function setConn(dot, text) {
+function setConn(dot, text, full) {
   document.getElementById('conndot').className = 'dot ' + dot;
   document.getElementById('connstate').textContent = text;
+  document.getElementById('conn').title = full || text;
 }
 
 const shortName = label => label.replace(/^(Flashforge|Creality|Snapmaker|Bambu Lab|Prusa|Elegoo|Anycubic|Qidi|Sovol) /i, '');
@@ -3222,7 +3224,7 @@ async function switchPrinter(pid) {
 // their status and switch to that printer when clicked.
 // Why a printer isn't answering, in a few words.
 function offWords(r) {
-  if (r.looking) return 'finding it…';
+  if (r.looking) return 'searching';
   if (/check code|serial number/i.test(r.error || '')) return 'check code wrong';
   return 'offline';
 }
@@ -3241,7 +3243,7 @@ function renderPills(rows) {
     if (r.printer === cur) return D('conn');
     const [dot, words] = pillState(r);
     return el('button', { class: 'pill', title: `${r.label}: ${words} · click to switch`, onclick: () => switchPrinter(r.printer) },
-      el('span', { class: 'dot ' + dot }), el('b', {}, shortName(r.label)), ` · ${words}`);
+      el('span', { class: 'dot ' + dot }), el('b', {}, shortName(r.label)), el('span', { class: 'sep' }, ' · '), words);
   });
   if (!rows.some(r => r.printer === cur)) kids.unshift(D('conn'));
   D('fleetpills').replaceChildren(...kids);
@@ -3283,7 +3285,7 @@ async function refreshInfo() {
       : 'Rough guess for now. Slicing gives the real time.';
   } catch {
     net.server = false;
-    setConn('off', 'open the Beige Slicer shortcut to slice and print');
+    setConn('off', 'no app', 'open the Beige Slicer shortcut to slice and print');
     document.getElementById('printnote').textContent = 'Checks only. Open the app with the Beige Slicer shortcut to slice and print.';
     return;
   }
@@ -3292,10 +3294,10 @@ async function refreshInfo() {
 
 async function refreshStatus() {
   if (!net.server) return;
-  if (!net.configured) { net.live = false; net.status = null; showMySpools(); setConn('off', 'not set up, tap to connect'); render(); return; }
+  if (!net.configured) { net.live = false; net.status = null; showMySpools(); setConn('off', 'not set up', 'not set up, tap to connect'); render(); return; }
   try { net.status = await api('/api/status'); } catch (e) { net.status = { online: false, error: e.message }; }
   const st = net.status;
-  if (!st.online) { net.live = false; showMySpools(); setConn('off', offWords(st) === 'offline' ? 'can\'t reach the printer' : offWords(st)); render(); return; }
+  if (!st.online) { net.live = false; showMySpools(); { const w = offWords(st); setConn('off', w === 'offline' ? 'can\'t reach it' : w, w === 'offline' ? 'can\'t reach the printer' : w); } render(); return; }
   if (st.slots && st.slots.length) {
     const live = st.slots.map(s => ({ slotId: s.slot, mat: normMat(s.material), label: s.material || '—', name: '', color: s.loaded ? s.color : 'transparent', loaded: s.loaded }));
     const changed = JSON.stringify(live) !== JSON.stringify(SLOTS);
