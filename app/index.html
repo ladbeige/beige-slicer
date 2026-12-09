@@ -2042,11 +2042,12 @@ function renderPanel() {
   sum.replaceChildren(el('dt', {}, sliced ? 'Total time, sliced' : 'Total time, estimate'), big,
     el('dd', { class: 'facts' }, [pinfo && `${shortName(pinfo.label)} ${NOZ()} mm`, what, `~${est.grams.toFixed(0)} g`].filter(Boolean).join(' · ')),
     el('dd', { class: 'facts' }, `${goal.label} ${goal.layer} mm · ${fmtTime(prep.secs)} warm-up${sliced ? '' : kitNote}`));
-  printBtn.disabled = false;
-  printBtn.textContent = job?.key && job.key === fullKey() ? 'Sliced: print or save it' : issues.length ? 'Print it anyway' : 'Slice it';
+  const blocked = (pinfo?.problems || []).length > 0;
+  printBtn.disabled = blocked;
+  printBtn.textContent = blocked ? "Can't slice yet" : job?.key && job.key === fullKey() ? 'Sliced: print or save it' : issues.length ? 'Slice it anyway' : 'Slice it';
   const pn = document.getElementById('printnote');
-  if (pre?.run) pn.textContent = 'Slicing in the background…';
-  else if (pre && pn.textContent === 'Slicing in the background…') {
+  if (pre?.run) pn.textContent = 'Slicing in the background';
+  else if (pre && pn.textContent === 'Slicing in the background') {
     const pr = net.info?.printers?.find(x => x.id === net.info.printer)?.problems || [];
     pn.textContent = pr.length ? "Can't slice yet: " + pr.join('; ') + '.' : 'Rough guess for now. Slicing gives the real time.';
   }
@@ -2158,19 +2159,28 @@ function renderRecap() {
     const r = net.fleet?.find(x => x.printer === net.info?.printer);
     const [dc, words] = r ? pillState(r) : ['', D('connstate').textContent];
     const many = setUpPrinters();
-    const v = el('span', {}, el('span', { class: 'dot ' + dc }), `${printerName()} · ${words}`);
+    const cur = net.info?.printers?.find(p => p.id === net.info?.printer);
+    const unset = net.server && !net.configured && cur?.driver !== 'none';
+    const label = !net.server ? `${printerName()} · no app` : unset ? `${printerName()} · not set up` : cur?.driver === 'none' ? `${printerName()} · saves the file only` : `${printerName()} · ${words}`;
+    const v = el('span', {}, el('span', { class: 'dot ' + (net.server && !unset ? dc : '') }), label);
     if (many.length >= 2 && wz.pickPrinter) v.append(el('span', { class: 'prow' }, ...many.map(p =>
       el('button', { class: 'pill' + (p.id === net.info?.printer ? ' cur' : ''), onclick: async () => { wz.pickPrinter = false; await switchPrinter(p.id); renderRecap(); } }, shortName(p.label)))));
     rows.push(el('dt', {}, 'Printer'), el('dd', {}, v), el('button', { class: 'linkbtn', onclick: () => {
-      if (many.length >= 2) { wz.pickPrinter = !wz.pickPrinter; renderRecap(); } else openPrinter();
-    } }, 'Change'));
+      if (unset || many.length < 2) openPrinter(); else { wz.pickPrinter = !wz.pickPrinter; renderRecap(); }
+    } }, unset ? 'Connect' : 'Change'));
   }
+  const msgs = [];
+  if (!net.server) msgs.push(el('p', { class: 'msg' }, "The app's not running, so this is checks only. Open Beige Slicer from its shortcut to slice."));
+  if (pre.err && pre.key === fullKey()) msgs.push(el('p', { class: 'msg' }, `Couldn't slice in the background: ${pre.err} `,
+    el('button', { class: 'linkbtn', onclick: () => { pre.key = null; pre.err = ''; schedulePreslice(); render(); } }, 'Try again')));
+  const probs = net.info?.printers?.find(p => p.id === net.info?.printer)?.problems || [];
+  if (probs.length) msgs.push(el('p', { class: 'msg' }, `Can't slice yet: ${probs.join(', ')}`));
   const iss = state.base && current ? getIssues() : [];
   const lines = iss.map(i => `${SKIP_NAME[i.id] || i.title}: ${wz.skipped.has(i.id) ? 'skipped, your call' : 'not looked at'}`);
   const cv = el('span');
   (lines.length ? lines : ['All good']).forEach((t, k) => cv.append(k ? el('br') : '', t));
   row('Checks', cv, 'checks');
-  D('recap').replaceChildren(el('h2', {}, 'About to slice'), el('dl', {}, ...rows));
+  D('recap').replaceChildren(el('h2', {}, 'About to slice'), ...msgs.slice(0, net.server ? 0 : 1), el('dl', {}, ...rows), ...msgs.slice(net.server ? 0 : 1));
 }
 document.addEventListener('keydown', e => {
   if (wz.mode !== 'guided' || e.repeat || e.defaultPrevented || e.ctrlKey || e.metaKey) return;
