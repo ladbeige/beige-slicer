@@ -243,6 +243,13 @@ h3 { font: 900 26px/1.05 var(--font); letter-spacing: -0.035em; }
 .opt { display: grid; gap: 7px; margin-bottom: 16px; }
 .optlabel { font-weight: 800; }
 .tick + .opt { margin-top: 18px; }
+#orcax { margin-top: 14px; }
+#orcax summary { cursor: pointer; font-weight: 800; }
+#orcax .form { margin-top: 10px; }
+#orcax .xrow { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
+#orcax .xrow label { align-content: start; }
+#orcax .xrow input { width: 100%; box-sizing: border-box; }
+#orcax .xfoot { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .tick[hidden], .linkbtn[hidden] { display: none; }
 .tick { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; margin-top: 10px; cursor: pointer; }
 .tick input { appearance: none; flex: none; width: 18px; height: 18px; margin: 1px 0 0; border: 2px solid var(--ink); background: var(--stock); cursor: pointer; }
@@ -478,6 +485,7 @@ setTimeout(() => { const b = document.getElementById('boot'); if (!b) return;
     <section data-step="settings">
       <h2>What is it for?</h2>
       <div class="goals" id="goals"></div>
+      <details id="orcax"><summary>Orca extras</summary><div class="form" id="orcaxf"></div></details>
     </section>
 
     <section data-step="filament">
@@ -750,6 +758,7 @@ const state = {
   // Start/end options, remembered on this browser.
   start: (() => { try { return { bed: 'normal', soak: 0, park: true, flow: false, tune: 'off', skirt: false, grip: 'ears', ...JSON.parse(localStorage.getItem('easy-start') || '{}') }; } catch { return { bed: 'normal', soak: 0, park: true, flow: false, tune: 'off', skirt: false, grip: 'ears' }; } })(),
   supports: false, brim: false, repair: false,
+  extras: (() => { try { return JSON.parse(localStorage.getItem('beige-extras') || '{}') || {}; } catch { return {}; } })(),
   applied: [],   // fixes the user applied, each undoable
 };
 
@@ -1662,7 +1671,7 @@ function fixAll() {
 
 // ---------- estimates + settings ----------
 function estimate() {
-  const a = current.a, goal = GOALS[state.goal], mat = MATERIALS[SLOTS[state.slot].mat];
+  const a = current.a, goal = goalNow(), mat = MATERIALS[SLOTS[state.slot].mat];
   const shell = Math.min(a.volume, a.area * goal.walls * 0.42);
   const infill = (a.volume - shell) * goal.infill / 100;
   const support = state.supports ? a.overhang * (a.size.z / 2) * 0.12 : 0;
@@ -1695,8 +1704,81 @@ function supportPlan() {
   };
 }
 
+// Orca extras: the numbers a goal sets, with the user's own edits on top.
+const XPATTERNS = ['line', 'cubic', 'adaptivecubic', 'honeycomb', '3dhoneycomb', 'triangles', 'lightning', 'concentric', 'zig-zag', 'crosshatch'];
+const XFIELDS = [
+  { k: 'layer', label: 'Layer height (mm)', min: 0.05, max: 0.6, step: 0.01, dec: 2, key: 'layer_height' },
+  { k: 'walls', label: 'Walls', min: 1, max: 20, step: 1, dec: 0, key: 'wall_loops' },
+  { k: 'topMm', label: 'Solid top (mm)', min: 0, max: 5, step: 0.1, dec: 2, key: 'top_mm' },
+  { k: 'bottomMm', label: 'Solid bottom (mm)', min: 0, max: 5, step: 0.1, dec: 2, key: 'bottom_mm' },
+  { k: 'infill', label: 'Infill (%)', min: 0, max: 100, step: 1, dec: 0, key: 'sparse_infill_density' },
+  { k: 'pattern', label: 'Infill pattern', pick: XPATTERNS, key: 'sparse_infill_pattern' },
+  { k: 'outer', label: 'Outer wall speed', min: 1, max: 500, step: 1, dec: 0, key: 'outer_wall_speed', speed: 'outerWall' },
+  { k: 'inner', label: 'Inner wall speed', min: 1, max: 500, step: 1, dec: 0, key: 'inner_wall_speed', speed: true },
+  { k: 'infspd', label: 'Infill speed', min: 1, max: 500, step: 1, dec: 0, key: 'sparse_infill_speed', speed: true },
+  { k: 'top', label: 'Top surface speed', min: 1, max: 500, step: 1, dec: 0, key: 'top_surface_speed', speed: 'top' },
+  { k: 'travel', label: 'Travel speed', min: 1, max: 1000, step: 1, dec: 0, key: 'travel_speed', speed: true },
+];
+function xClean(f, v) {
+  if (f.pick) return f.pick.includes(v) ? v : undefined;
+  const n = +v;
+  if (v === '' || v == null || !isFinite(n)) return undefined;
+  return +Math.min(f.max, Math.max(f.min, n)).toFixed(f.dec);
+}
+function myExtras() {
+  const o = state.extras[state.goal] || {}, out = {};
+  for (const f of XFIELDS) { const v = xClean(f, o[f.k]); if (v !== undefined) out[f.k] = v; }
+  return out;
+}
+function goalNow() {
+  const g = GOALS[state.goal], o = myExtras();
+  return { ...g, layer: o.layer ?? g.layer, walls: o.walls ?? g.walls, infill: o.infill ?? g.infill, pattern: o.pattern ?? g.pattern,
+    topMm: o.topMm ?? g.topMm, bottomMm: o.bottomMm ?? g.bottomMm, top: o.top ?? g.top };
+}
+// Only these keys ever leave as overrides, so the server's allowed list is all it needs.
+function extrasOut() {
+  const o = myExtras(), out = {};
+  for (const f of XFIELDS) if (o[f.k] !== undefined) out[f.key] = f.k === 'infill' ? o[f.k] + '%' : o[f.k];
+  return out;
+}
+function saveExtras() { try { localStorage.setItem('beige-extras', JSON.stringify(state.extras)); } catch {} }
+function renderExtras() {
+  const box = document.getElementById('orcaxf'); if (!box) return;
+  const g = GOALS[state.goal], mine = state.extras[state.goal] || {};
+  const setv = (f, v) => {
+    const c = xClean(f, v), o = state.extras[state.goal] = { ...(state.extras[state.goal] || {}) };
+    if (c === undefined) delete o[f.k]; else o[f.k] = c;
+    if (!Object.keys(o).length) delete state.extras[state.goal];
+    saveExtras();
+  };
+  const after = () => { render(); renderExtras(); refreshCoin(); };
+  const fields = XFIELDS.map(f => {
+    const base = f.k === 'layer' ? g.layer : f.k === 'infill' ? g.infill : f.k === 'walls' ? g.walls : f.k === 'pattern' ? g.pattern : f.k === 'topMm' ? g.topMm : f.k === 'bottomMm' ? g.bottomMm
+      : f.k === 'outer' ? g.outerWall : f.k === 'top' ? g.top : undefined;
+    const changed = xClean(f, mine[f.k]) !== undefined;
+    const reset = changed && el('button', { class: 'linkbtn', onclick: () => { setv(f, ''); after(); } }, 'goal value');
+    let inp;
+    if (f.pick) {
+      inp = el('select', { onchange: e => { setv(f, e.target.value); after(); } },
+        el('option', { value: '' }, `${base} (goal)`), ...f.pick.map(p => el('option', { value: p }, p)));
+      inp.value = mine[f.k] && f.pick.includes(mine[f.k]) ? mine[f.k] : '';
+    } else {
+      inp = el('input', { type: 'number', min: f.min, max: f.max, step: f.step, value: changed ? xClean(f, mine[f.k]) : '', placeholder: base === undefined ? "printer's own" : String(base),
+        oninput: e => setv(f, e.target.value), onchange: e => { setv(f, e.target.value); after(); } });
+    }
+    return el('label', {}, f.label, inp, reset || '');
+  });
+  const any = Object.keys(mine).length > 0;
+  box.replaceChildren(
+    el('div', { class: 'xrow' }, ...fields.slice(0, 6)),
+    el('div', { class: 'xrow' }, ...fields.slice(6)),
+    el('p', { class: 'note' }, 'Speeds are mm/s. Can only go slower than the printer\'s own profile.'),
+    el('div', { class: 'xfoot' }, any ? el('button', { class: 'linkbtn', onclick: () => { delete state.extras[state.goal]; saveExtras(); after(); } }, 'Reset all') : '',
+      el('span', { class: 'note' }, 'These apply to batch prints too.')));
+}
+
 function settings() {
-  const goal = GOALS[state.goal], slot = SLOTS[state.slot], mat = MATERIALS[slot.mat];
+  const goal = goalNow(), slot = SLOTS[state.slot], mat = MATERIALS[slot.mat];
   return {
     printer: `${net.info?.printer || ''} ${NOZ()} nozzle`,
     model: state.name,
@@ -1743,6 +1825,8 @@ function settings() {
     top_mm: goal.topMm, bottom_mm: goal.bottomMm,
     // Pretty: the outer wall is what you look at, so it goes slower.
     ...(goal.outerWall ? { outer_wall_speed: goal.outerWall } : {}),
+    // Orca extras: the user's own edits win.
+    ...extrasOut(),
   };
 }
 
@@ -1807,6 +1891,7 @@ function renderPanel() {
   goals.replaceChildren(...Object.entries(GOALS).map(([id, g]) =>
     el('button', { class: 'goal', 'aria-pressed': state.goal === id, onclick: () => { state.goal = id; rebuild(); render(); refreshCoin(); } },
       g.label, el('small', {}, g.desc))));
+  if (!document.getElementById('orcax').contains(document.activeElement)) renderExtras();
 
   const slots = document.getElementById('slots');
   if (state.naming && !net.live) {
@@ -2039,7 +2124,7 @@ function renderRecap() {
     row('How many', `${kitCounts(state.kit).reduce((a, b) => a + b, 0)} parts on ${plates} plate${plates === 1 ? '' : 's'}`, 'count',
       plates > 1 ? `Slicing plate ${state.plateIdx + 1} (${n} parts)` : '');
   }
-  const goal = GOALS[state.goal];
+  const goal = goalNow();
   row('Settings', `${goal.label} · ${goal.layer} mm`, 'settings', D('startsum').textContent);
   const pname = shortName(net.info?.printers.find(p => p.id === net.info.printer)?.label || 'Printer');
   const spool = i => { const s = SLOTS[i]; return s ? `Slot ${i + 1} · ${matLabel(s.label)} ${spoolName(i) || s.name || ''}`.trim() : '?'; };
@@ -3127,11 +3212,11 @@ function coinGeometry(font, layer) {
 // The coin's lettering follows the goal: when the layer height changes, swap the
 // geometry in place and keep the colours, slots and fixes as they are.
 async function refreshCoin() {
-  if (state.sample !== 'coin' || state.sampleLayer === GOALS[state.goal].layer) return;
-  const { geom, faceTool } = coinGeometry(await getFont(), GOALS[state.goal].layer);
+  if (state.sample !== 'coin' || state.sampleLayer === goalNow().layer) return;
+  const { geom, faceTool } = coinGeometry(await getFont(), goalNow().layer);
   let g = geom; g.computeBoundingBox();
   const c = new THREE.Vector3(); g.boundingBox.getCenter(c); g.translate(-c.x, -c.y, -c.z);
-  Object.assign(state, { base: g, faceTool, sampleLayer: GOALS[state.goal].layer });
+  Object.assign(state, { base: g, faceTool, sampleLayer: goalNow().layer });
   state.colors.find(c => c.tool === 1).parts = `BEIGELAD, raised ${state.sampleLayer} mm`;
   cache.clear();
   rebuild();
@@ -3143,7 +3228,7 @@ async function sample(kind) {
     let font;
     font = await getFont();
     if (kind === 'coin') {
-      const layer = GOALS[state.goal].layer;
+      const layer = goalNow().layer;
       const { geom, faceTool } = coinGeometry(font, layer);
       const colors = [
         { name: 'Coin', parts: 'the coin', color: SLOTS[0]?.color || PALETTE[0], tool: 0, slot: 0 },
@@ -4081,7 +4166,7 @@ async function planBatch() {
       const same = list.map((x, i) => [x, i]).filter(([x]) => normMat(x.label) === sp.mat);
       if (same.length) batch_slots[pid] = same.sort((a, b) => hexDist(sp.color, a[0].color) - hexDist(sp.color, b[0].color))[0][1];
     }
-    const s = { ...settings(), batch_total: total, batch_printers: picked, layer_04: GOALS[state.goal].layer04, batch_slots, batch_color: sp.color };
+    const s = { ...settings(), batch_total: total, batch_printers: picked, layer_04: myExtras().layer ?? GOALS[state.goal].layer04, batch_slots, batch_color: sp.color };
     const headers = { 'Content-Type': 'application/octet-stream', 'X-Settings': b64(JSON.stringify(s)) };
     const thumb = thumbPNG(); if (thumb) headers['X-Thumb'] = thumb;
     batch.plan = await api('/api/batch/plan?name=' + encodeURIComponent(state.name || 'model.stl'), { method: 'POST', headers, body: toSTL(current.g) });
