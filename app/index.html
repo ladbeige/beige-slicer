@@ -2162,7 +2162,7 @@ function renderRecap() {
     const n = (state.layout?.[state.plateIdx] || []).length;
     row('How many', `${kitCounts(state.kit).reduce((a, b) => a + b, 0)} parts on ${plates} plate${plates === 1 ? '' : 's'}`, 'count',
       plates > 1 ? el('span', { class: 'platerow' }, ...state.layout.map((pl, k) =>
-        el('button', { class: 'pill' + (k === state.plateIdx ? ' cur' : ''), onclick: () => showPlate(state.kit, state.layout, k) }, `Plate ${k + 1} · ${pl.length}`)),
+        el('button', { class: 'pill' + (k === state.plateIdx ? ' cur' : ''), onclick: () => { showPlate(state.kit, state.layout, k); rememberWhere(); } }, `Plate ${k + 1} · ${pl.length}`)),
         el('button', { class: 'linkbtn', onclick: () => sliceAllPlates() }, `Slice all ${plates} plates`)) : '');
   }
   const goal = goalNow();
@@ -3238,7 +3238,7 @@ function renderKit() {
   renderProject(kit);
   renderSplit(kit);
   D('kitnav').replaceChildren(...(plates > 1 ? state.layout.map((pl, k) =>
-    el('button', { class: 'pill' + (k === state.plateIdx ? ' cur' : ''), onclick: () => showPlate(kit, state.layout, k) }, `Plate ${k + 1} · ${pl.length}`)) : []));
+    el('button', { class: 'pill' + (k === state.plateIdx ? ' cur' : ''), onclick: () => { showPlate(kit, state.layout, k); rememberWhere(); } }, `Plate ${k + 1} · ${pl.length}`)) : []));
   // How parts go onto plates, and topping the last plate up with more of the picked parts.
   const mode = (label, on, fill) => el('button', { class: 'pill' + (on ? ' cur' : ''), onclick: () => { kit.fillFirst = fill; relayoutKit(); render(); } }, label);
   D('kitmode').replaceChildren(...(mine ? [
@@ -3354,7 +3354,7 @@ const BUSY_WORDS = { printing: 'printing', paused: 'paused', pause: 'paused', pa
 async function api(path, opts = {}) {
   const r = await fetch(path, opts);
   const j = await r.json().catch(() => ({ error: `The app server answered ${r.status}.` }));
-  if (!r.ok || j.error) throw new Error(j.error || `The app server answered ${r.status}.`);
+  if (!r.ok || j.error) { const e = new Error(j.error || `The app server answered ${r.status}.`); e.data = j; throw e; }
   return j;
 }
 const postJSON = (path, body) => api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
@@ -3461,7 +3461,7 @@ async function refreshStatus() {
   if (!net.server) return;
   if (fileOnly()) { net.live = false; net.status = null; showMySpools(); setConn('off', 'file only', 'Saves the file only, copy it over yourself'); showConnectFirst(); render(); return; }
   if (!net.configured) { net.live = false; net.status = null; showMySpools(); setConn('off', 'not set up', 'not set up, tap to connect'); showConnectFirst(); render(); return; }
-  try { net.status = await api('/api/status'); } catch (e) { net.status = { online: false, error: e.message }; }
+  try { net.status = await api('/api/status'); } catch (e) { net.status = { online: false, error: e.message, looking: !!e.data?.looking }; }
   const st = net.status;
   if (!st.online) { net.live = false; showMySpools(); { const w = offWords(st); setConn('off', w === 'offline' ? 'can\'t reach it' : w, w === 'offline' ? 'can\'t reach the printer' : w); } render(); return; }
   if (st.slots && st.slots.length) {
