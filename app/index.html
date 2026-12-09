@@ -918,6 +918,8 @@ const pv = { on: false, group: null, data: null, mode: 'type', hidden: new Set([
 
 function parseGcode(text) {
   const feats = new Map(), layerZ = [], layerExtr = [];
+  const mark = /^;LAYER_CHANGE\s*$/m.test(text) ? ';LAYER_CHANGE' : ';AFTER_LAYER_CHANGE';
+  const NOT_MODEL = new Set(['Prime tower', 'Wipe tower', 'Custom', 'Skirt', 'Brim']);
   let x = 0, y = 0, z = 0, e = 0, absE = false, feat = 'Custom', tool = 0, layer = 0, seen = false;
   const bucket = name => {
     let b = feats.get(name);
@@ -926,7 +928,7 @@ function parseGcode(text) {
   };
   const closeLayer = () => { for (const b of feats.values()) b.ends[layer] = b.pos.length / 3; if (layerZ[layer] == null) layerZ[layer] = z; };
   const seg = (x1, y1, z1, extr) => {
-    if (extr) { if (layerZ[layer] == null) layerZ[layer] = z1; const b = bucket(feat); b.pos.push(x, y, z, x1, y1, z1); b.tool.push(tool); layerExtr[layer] = (layerExtr[layer] || 0) + 1; }
+    if (extr) { if (layerZ[layer] == null) layerZ[layer] = z1; const b = bucket(feat); b.pos.push(x, y, z, x1, y1, z1); b.tool.push(tool); if (!NOT_MODEL.has(feat)) layerExtr[layer] = (layerExtr[layer] || 0) + 1; }
     else if (x1 !== x || y1 !== y) { const b = bucket('Travel'); b.pos.push(x, y, z, x1, y1, z1); b.tool.push(tool); }
   };
   const num = (line, k) => { const i = line.indexOf(' ' + k); if (i < 0) return null; const v = parseFloat(line.slice(i + 2)); return isNaN(v) ? null : v; };
@@ -935,7 +937,8 @@ function parseGcode(text) {
     if (!line) continue;
     if (line[0] === ';') {
       if (line.startsWith('; FEATURE:') || line.startsWith(';TYPE:')) feat = line.slice(line.indexOf(':') + 1).trim();
-      else if (line.startsWith(';AFTER_LAYER_CHANGE') || line === ';LAYER_CHANGE') { if (seen) { closeLayer(); layer++; } seen = true; }
+      else if (line === mark) { if (seen) { closeLayer(); layer++; } seen = true; }
+      else if (line.startsWith(';Z:') && seen) { const v = parseFloat(line.slice(3)); if (!isNaN(v)) layerZ[layer] = v; }
       continue;
     }
     const code = line.split(/[\s;]/, 1)[0];
