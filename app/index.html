@@ -2023,7 +2023,7 @@ function renderPanel() {
   if (!issues.length) rows.unshift(el('div', { class: 'allclear' }, ico('check'), 'Good to go'));
   checks.replaceChildren(...rows);
 
-  const est = estimate(), goal = GOALS[state.goal];
+  const est = estimate(), goal = goalNow();
   // A set: lots of small parts print far slower than their plastic suggests, so use
   // real slicer timing (1 and 6 parts) times the parts on this plate.
   let kitNote = '';
@@ -2140,7 +2140,8 @@ function renderRecap() {
         el('button', { class: 'linkbtn', onclick: () => sliceAllPlates() }, `Slice all ${plates} plates`)) : '');
   }
   const goal = goalNow();
-  row('Settings', `${goal.label} · ${goal.layer} mm`, 'settings', D('startsum').textContent);
+  const xn = Object.keys(myExtras()).length;
+  row('Settings', `${goal.label} · ${goal.layer} mm${xn ? ` · ${xn} Orca change${xn === 1 ? '' : 's'}` : ''}`, 'settings', D('startsum').textContent);
   const pname = shortName(net.info?.printers.find(p => p.id === net.info.printer)?.label || 'Printer');
   const spool = i => { const s = SLOTS[i]; return s ? `Slot ${i + 1} · ${matLabel(s.label)} ${spoolName(i) || s.name || ''}`.trim() : '?'; };
   const sw = c => { const i = el('i', { class: 'sw' }); i.style.background = c; return i; };
