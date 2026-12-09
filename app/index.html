@@ -3687,6 +3687,7 @@ function sliceKey() { const { start, ...rest } = settings(); return JSON.stringi
 const printerName = () => { const p = net.info?.printers?.find(p => p.id === net.info.printer); return p ? shortName(p.label) : 'printer'; };
 function showSliced(s, extra = {}) {
   const st = job.stats, slot = SLOTS[state.slot];
+  if (s) D('dlgcode').textContent = JSON.stringify(s, null, 2);   // also after a background slice or a reopen
   if (st.time) { state.lastSlice = { key: sliceKey(), secs: st.time, tower: st.tower_box || null }; render(); }
   // Draw the tower where the G-code really put it.
   if (st.tower_box && state.base && current) drawMarks(current.a.size.z);
