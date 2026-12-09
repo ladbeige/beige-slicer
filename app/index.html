@@ -298,6 +298,7 @@ h3 { font: 900 26px/1.05 var(--font); letter-spacing: -0.035em; }
 .found { display: grid; gap: 6px; }
 .found .btn { justify-content: flex-start; }
 dialog { border: 3px solid var(--ink); border-radius: 0; background: var(--stock); color: var(--ink); max-width: 460px; width: calc(100% - 32px); padding: 22px 24px; }
+dialog .summary dd { overflow-wrap: anywhere; min-width: 0; }
 dialog::backdrop { background: rgba(23,19,14,.55); }
 dialog details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .msg { margin: 0 0 12px; padding: 10px 12px; background: var(--warn-bg); color: var(--warn); font-size: 13.5px; font-weight: 600; }
@@ -433,6 +434,7 @@ setTimeout(() => { const b = document.getElementById('boot'); if (!b) return;
     <div class="pv" id="pv" hidden>
       <div class="pvrow">
         <button class="btn" id="pvback">Back to model</button>
+        <button class="btn primary" id="pvsend" hidden>Print or save it</button>
         <button class="btn" id="pvplay" title="Play the layers">Play</button>
         <input type="range" id="pvlayer" min="1" max="1" value="1" aria-label="Layer">
         <span class="pvlabel" id="pvlabel"></span>
@@ -518,6 +520,7 @@ setTimeout(() => { const b = document.getElementById('boot'); if (!b) return;
   <p class="msg" id="dlgmsg" hidden></p>
   <dl class="summary" id="dlgsum"></dl>
   <p class="note" id="dlgnote"></p>
+  <details id="dlgmore" hidden><summary>More detail</summary><dl class="summary" id="dlgsum2" style="margin:8px 0 0"></dl></details>
   <details><summary>Settings sent to the slicer</summary><pre class="code" id="dlgcode"></pre></details>
   <div class="row" style="justify-content:flex-end;margin-top:14px" id="dlgbtns"></div>
 </dialog>
@@ -1021,6 +1024,7 @@ function renderPvKeys() {
 async function openPreview(j = job) {
   if (!j) return;
   const note = D('pvnote');
+  D('pvsend').hidden = true;
   D('pv').hidden = false; document.getElementById('legend').classList.add('hidden'); setPlay(pv.playing); D('pvback').replaceChildren(ico('back'), 'Back to model');
   note.className = 'pvnote'; note.textContent = 'Loading the sliced file…';
   try {
@@ -1030,6 +1034,7 @@ async function openPreview(j = job) {
       pv.data = parseGcode(await r.text()); pv.job = j.job; pv.layer = pv.data.layers - 1;
     }
     pv.on = true;
+    D('pvsend').hidden = !(job?.s && pv.job === job.job);
     if (mesh) mesh.visible = false;
     D('pvlayer').max = pv.data.layers;
     renderPvKeys(); buildPreview();
@@ -1056,6 +1061,7 @@ function closePreview() {
 }
 
 document.getElementById('pvback').onclick = closePreview;
+document.getElementById('pvsend').onclick = () => { if (job?.s) showSliced(job.s); };
 document.getElementById('pvlayer').oninput = e => { pv.playing = false; setPlay(false); showLayer(+e.target.value - 1); };
 document.getElementById('pvmode').onclick = () => { pv.mode = pv.mode === 'type' ? 'tool' : 'type'; renderPvKeys(); buildPreview(); };
 document.getElementById('pvplay').onclick = () => {
@@ -1940,7 +1946,7 @@ function renderPanel() {
     el('dd', { class: 'facts' }, [pinfo && `${shortName(pinfo.label)} ${NOZ()} mm`, what, `~${est.grams.toFixed(0)} g`].filter(Boolean).join(' · ')),
     el('dd', { class: 'facts' }, `${goal.label} ${goal.layer} mm · ${fmtTime(prep.secs)} warm-up${sliced ? '' : kitNote}`));
   printBtn.disabled = false;
-  printBtn.textContent = issues.length ? 'Print it anyway' : 'Slice it';
+  printBtn.textContent = job?.key && job.key === fullKey() ? 'Sliced: print or save it' : issues.length ? 'Print it anyway' : 'Slice it';
 }
 
 // ---------- guided mode ----------
@@ -3197,7 +3203,7 @@ async function switchPrinter(pid) {
   try {
     await postJSON('/api/config', { printer: pid });
     await refreshInfo();
-    state.lastSlice = null; rebuild(); render(); refreshCoin();
+    state.lastSlice = null; job = null; rebuild(); render(); refreshCoin();
     refreshStatus();
   } catch (e) { showMsg(e.message); }
 }
@@ -3347,6 +3353,7 @@ function dlgShow({ title, pairs = [], note = '', msg = '', buttons = [], busy = 
   D('dlgmsg').textContent = msg; D('dlgmsg').hidden = !msg;
   D('dlgsum').replaceChildren(...pairs.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]));
   D('dlgnote').textContent = note;
+  D('dlgmore').hidden = true;
   D('dlgbtns').replaceChildren(...buttons);
   if (!dlg.open) dlg.showModal();
 }
@@ -3378,6 +3385,8 @@ function thumbPNG() {
 
 let job = null;
 D('print').onclick = async () => {
+  // Same model and settings as the last slice: don't slice again, just reopen its dialog.
+  if (job?.key && job.key === fullKey() && net.server) { await refreshStatus(); showSliced(job.s); return; }
   const s = settings();
   D('dlgcode').textContent = JSON.stringify(s, null, 2);
   if (!net.server) {
@@ -3393,6 +3402,7 @@ D('print').onclick = async () => {
   const statusP = refreshStatus().finally(() => statusDone = true);
   try {
     job = await sliceNow(s);
+    job.s = s; job.key = fullKey();
   } catch (e) {
     job = null;
     dlgShow({ title: 'Couldn\'t slice', msg: e.message, pairs: guessPairs(s), buttons: [closeBtn()] });
@@ -3508,7 +3518,14 @@ function showAllPlates(done) {
 }
 
 // Everything that changes the slicer's own time (not the getting-ready options).
+// Everything that changes the G-code (so a finished slice can be reused): the model as placed,
+// the colours and slots, and every setting.
+function fullKey() {
+  return JSON.stringify([state.name, state.rot, state.turn, state.scale, state.plateIdx, state.layout?.[state.plateIdx], settings(),
+    current?.g?.uuid, state.origin, state.oneColour, (state.colors || []).map(c => [c.tool, c.slot, c.color])]);
+}
 function sliceKey() { const { start, ...rest } = settings(); return JSON.stringify([state.name, state.rot, state.turn, state.scale, rest]); }
+const printerName = () => { const p = net.info?.printers?.find(p => p.id === net.info.printer); return p ? shortName(p.label) : 'printer'; };
 function showSliced(s, extra = {}) {
   const st = job.stats, slot = SLOTS[state.slot];
   if (st.time) { state.lastSlice = { key: sliceKey(), secs: st.time, tower: st.tower_box || null }; render(); }
@@ -3516,24 +3533,24 @@ function showSliced(s, extra = {}) {
   if (st.tower_box && state.base && current) drawMarks(current.a.size.z);
   const prep = prepTime(+st.bed_temp || bedTempNow()), tm = timingModel(), factor = tm.factor || 1;
   const printSecs = st.time ? st.time * factor : null;
-  const pairs = [['Model', s.model], ['Total time', printSecs != null ? fmtTime(printSecs + prep.secs) : '?'],
-    ['Getting ready', prepLabel(prep)],
+  const pn = printerName();
+  const pairs = [['Total time', printSecs != null ? fmtTime(printSecs + prep.secs) : '?'],
+    ['Filament', st.grams != null ? `${st.grams.toFixed(1)} g` : '?']];
+  const more = [['Model', s.model], ['Getting ready', prepLabel(prep)],
     ['Printing', printSecs != null ? fmtTime(printSecs) + (tm.prints ? ` (slicer said ${fmtTime(st.time)}, adjusted from ${tm.prints} of your prints)` : '') : '?'],
-    ['Filament', st.grams != null ? `${st.grams.toFixed(1)} g` : '?'],
-    ['Layers', `${st.layers ?? '?'} × ${st.layer_height} mm`], ['Supports', s.enable_support ? supportPlan().label : 'none'],
-];
+    ['Layers', `${st.layers ?? '?'} × ${st.layer_height} mm`], ['Supports', s.enable_support ? supportPlan().label : 'none']];
   if (isMulti()) {
     for (const t of usedTools()) {
       const c = state.colors.find(c => colTool(c) === t), sl = c && SLOTS[c.slot], g = st.grams_per_color?.[t];
       pairs.push([c ? c.name : `Filament ${t + 1}`, `${sl ? `slot ${c.slot + 1} · ${sl.label}` : 'no slot'}${g != null ? ` · ${g.toFixed(1)} g` : ''}`]);
     }
     const skipped = state.colors.filter(c => !usedTools().includes(colTool(c))).map(c => c.name);
-    if (skipped.length) pairs.push(['Not used', skipped.join(', ')]);
+    if (skipped.length) more.push(['Not used', skipped.join(', ')]);
     const usedC = state.colors.filter(c => usedTools().includes(colTool(c)));
     const shared = usedC.filter((c, i) => usedC.findIndex(d => d.slot === c.slot) !== i);
     if (shared.length) extra.warn = `${shared.map(c => c.name).join(', ')} share a slot with another colour, so those parts print in the same colour. Load another spool to keep them apart.`;
   } else {
-    pairs.push(['Material', `${st.filament_profile} · ${st.nozzle_temp}°C / bed ${st.bed_temp}°C`],
+    more.push(['Material', `${st.filament_profile} · ${st.nozzle_temp}°C / bed ${st.bed_temp}°C`],
       ['Slot', net.live ? `${state.slot + 1} · ${slot.label}` : 'not connected']);
   }
   const download = el('a', { class: 'btn', href: `/api/job/${job.job}/gcode`, download: job.filename }, 'Save G-code (for USB)');
@@ -3547,20 +3564,27 @@ function showSliced(s, extra = {}) {
     } catch (e) { showMsg(e.message); }
   };
   pairs.unshift(['File name', nameBox]);
-  const buttons = [closeBtn(), el('button', { class: 'btn', onclick: () => { dlg.close(); openPreview(); } }, 'Preview layers'), download];
-  let note = [extra.warn, ...(job.notes || [])].filter(Boolean).join(' ');
+  const previewBtn = el('button', { class: 'btn', onclick: () => { dlg.close(); openPreview(); } }, 'Preview layers');
+  const note = [extra.warn, ...(job.notes || [])].filter(Boolean).join(' ');
   const st2 = net.status;
+  let main, saveBtn = null, status = '';
   if (!net.configured || !st2?.online) {
-    buttons.push(el('button', { class: 'btn primary', onclick: () => { dlg.close(); openPrinter(); } }, 'Connect printer'));
-    note = (note + ' Connect the printer to send it over Wi-Fi, or save it for a USB stick.').trim();
+    main = el('button', { class: 'btn primary', onclick: () => { dlg.close(); openPrinter(); } }, 'Connect printer');
+    status = 'No printer connected. Connect one to send it over Wi-Fi, or save it for a USB stick.';
   } else if (!IDLE.includes(st2.state)) {
-    note = (note + ` The printer is ${BUSY_WORDS[st2.state] || st2.state}. Save this to the printer now and start it from the printer's screen when it's free.`).trim();
-    buttons.push(el('button', { class: 'btn primary', onclick: () => sendJob(s, false) }, 'Save to printer'));
+    status = `${pn} is ${BUSY_WORDS[st2.state] || st2.state}. Save it now and start it later from its screen.`;
+    main = el('button', { class: 'btn primary', onclick: () => sendJob(s, false) }, `Save to the ${pn}`);
   } else {
-    buttons.push(el('button', { class: 'btn', onclick: () => sendJob(s, false), title: 'Store it on the printer without starting' }, 'Save to printer'));
-    buttons.push(el('button', { class: 'btn primary', onclick: () => sendJob(s) }, 'Print it'));
+    main = el('button', { class: 'btn primary', onclick: () => sendJob(s) }, `Print it on the ${pn}`);
+    saveBtn = el('button', { class: 'btn', onclick: () => sendJob(s, false), title: 'Store it on the printer without starting' }, `Save to the ${pn}`);
   }
-  dlgShow({ title: extra.title || 'Sliced. Ready when you are', msg: extra.msg || '', pairs, note, buttons });
+  main.style.width = '100%'; main.style.justifyContent = 'center';
+  const wrap = el('div', { style: 'width:100%;display:grid;gap:8px' }, main,
+    el('div', { class: 'row', style: 'gap:8px;justify-content:flex-start' }, ...[saveBtn, download, previewBtn].filter(Boolean)),
+    el('div', {}, el('button', { class: 'linkbtn', onclick: () => dlg.close() }, 'Close')));
+  dlgShow({ title: extra.title || 'Sliced. Ready when you are', msg: [extra.msg, status].filter(Boolean).join(' '), pairs, note, buttons: [wrap] });
+  D('dlgsum2').replaceChildren(...more.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]));
+  D('dlgmore').hidden = false; D('dlgmore').open = false;
 }
 
 // Once we know which colours the file really uses, make sure each has its own
