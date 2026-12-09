@@ -51,7 +51,7 @@ html, body { margin: 0; height: 100%; }
 body { background: var(--stock); color: var(--ink); font: 450 15px/1.45 var(--font); -webkit-font-smoothing: antialiased; }
 button { font: inherit; cursor: pointer; color: inherit; }
 ::selection { background: var(--orange); color: var(--on-orange); }
-:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
 * { scrollbar-width: thin; scrollbar-color: var(--ink) transparent; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: var(--ink); border: 3px solid var(--stock); }
@@ -225,6 +225,13 @@ h3 { font: 900 26px/1.05 var(--font); letter-spacing: -0.035em; }
 .cname small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cslots .slot { padding: 7px 2px; font-size: 12px; }
 .cslots .slot i { width: 20px; height: 20px; margin-bottom: 5px; }
+
+/* focus: grid cells sit on an ink gap, so their ring goes inside */
+.goal:focus-visible, .slot:focus-visible { outline-offset: -4px; }
+.wizsteps button:focus-visible, .pill:focus-visible, .linkbtn:focus-visible { outline-offset: 1px; }
+.pill:focus-visible { position: relative; z-index: 1; }
+.kitrow:focus-within { border-color: var(--orange); }
+.kitrow input:focus-visible { outline: 0; }
 
 /* checks */
 .checks { display: flex; flex-direction: column; }
@@ -1045,7 +1052,7 @@ async function openPreview(j = job) {
   const note = D('pvnote');
   D('pvsend').hidden = true;
   D('pv').hidden = false; document.getElementById('legend').classList.add('hidden'); setPlay(pv.playing); D('pvback').replaceChildren(ico('back'), 'Back to model');
-  note.className = 'pvnote'; note.textContent = 'Loading the sliced file…';
+  note.className = 'pvnote'; note.textContent = 'Loading the sliced file';
   try {
     if (pv.job !== j.job) {
       const r = await fetch(`/api/job/${j.job}/gcode`);
@@ -2031,7 +2038,7 @@ function renderPanel() {
   if (state.kit && state.layout && net.server && net.info?.printer) {
     const t = kitTimingNow(state.kit, net.info.printer);
     if (t) est.secs = t.base + t.per * kitWork(state.kit, state.layout[state.plateIdx] || []);
-    else kitNote = ' · timing it…';
+    else kitNote = ' · timing it';
   }
   const prep = prepTime(), factor = timingModel().factor || 1;
   const sliced = state.lastSlice && state.lastSlice.key === sliceKey() ? state.lastSlice.secs : null;
@@ -3438,7 +3445,7 @@ async function refreshInfo() {
   } catch {
     net.server = false; showConnectFirst();
     setConn('off', 'no app', 'open the Beige Slicer shortcut to slice and print');
-    document.getElementById('printnote').textContent = 'Checks only. Open the app with the Beige Slicer shortcut to slice and print.';
+    document.getElementById('printnote').textContent = 'Checks only. Open Beige Slicer from its shortcut to slice and print.';
     return;
   }
   await refreshStatus();
