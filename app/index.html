@@ -170,6 +170,8 @@ input.fname { font: 13px var(--mono); width: 100%; max-width: 260px; background:
 .recap dt { font: 11px var(--mono); color: var(--muted); }
 .recap dd { margin: 0; font-weight: 650; min-width: 0; overflow-wrap: anywhere; }
 .recap dd small { display: block; font-weight: 450; color: var(--muted); }
+.recap .platerow, .recap .prow { display: flex; flex-wrap: wrap; gap: 4px 6px; justify-content: flex-start; margin-top: 6px; font-weight: 450; }
+.recap .platerow .pill, .recap .prow .pill { padding: 3px 7px; font-size: 12px; }
 .recap .sw { display: inline-block; width: 10px; height: 10px; border: 1px solid var(--ink); margin-right: 6px; vertical-align: -1px; }
 .panel > section { padding: 18px 22px 20px; border-bottom: 3px solid var(--ink); }
 .panel > section:last-child { border-bottom: 0; padding: 0; margin-top: auto; position: sticky; bottom: 0; z-index: 1; background: var(--stock); border-top: 3px solid var(--ink); }
@@ -1960,7 +1962,7 @@ function renderPanel() {
 // One step at a time with Back / Next, ending on a recap, so nobody slices without
 // seeing the colours and settings. "Open" shows the whole panel at once, like before.
 var WZ = { file: 'File', count: 'How many', plates: 'Plates', settings: 'Settings', filament: 'Filament', checks: 'Checks', slice: 'Slice' };
-var wz = { mode: (() => { try { return localStorage.getItem('beige-mode') || 'guided'; } catch { return 'guided'; } })(), at: 'file', key: '', max: 0, fresh: false, ret: null, skipped: new Set() };
+var wz = { mode: (() => { try { return localStorage.getItem('beige-mode') || 'guided'; } catch { return 'guided'; } })(), at: 'file', key: '', max: 0, fresh: false, ret: null, pickPrinter: false, skipped: new Set() };
 var SKIP_NAME = { supports: 'Supports', brim: 'Brim', orient: 'Flip', turn: 'Turn to fit', big: 'Scale to fit', tiny: 'Inches' };
 function wzHas() { return !!(state.base || state.kit); }
 function wzPlates() { return !!(state.kit && (setUpPrinters().length >= 2 || (state.layout?.length || 1) > 1 || state.kit.split)); }
@@ -2040,7 +2042,9 @@ function renderRecap() {
     const plates = state.layout ? state.layout.length : 1;
     const n = (state.layout?.[state.plateIdx] || []).length;
     row('How many', `${kitCounts(state.kit).reduce((a, b) => a + b, 0)} parts on ${plates} plate${plates === 1 ? '' : 's'}`, 'count',
-      plates > 1 ? `Slicing plate ${state.plateIdx + 1} (${n} parts)` : '');
+      plates > 1 ? el('span', { class: 'platerow' }, ...state.layout.map((pl, k) =>
+        el('button', { class: 'pill' + (k === state.plateIdx ? ' cur' : ''), onclick: () => showPlate(state.kit, state.layout, k) }, `Plate ${k + 1} · ${pl.length}`)),
+        el('button', { class: 'linkbtn', onclick: () => sliceAllPlates() }, `Slice all ${plates} plates`)) : '');
   }
   const goal = GOALS[state.goal];
   row('Settings', `${goal.label} · ${goal.layer} mm`, 'settings', D('startsum').textContent);
@@ -2054,6 +2058,17 @@ function renderRecap() {
   } else {
     const v = el('span', {}, sw(SLOTS[state.slot]?.color || '#888'), spool(state.slot));
     row('Filament', v, 'filament', hasColours() && shownColors().length > 1 ? 'All colours from this one spool' : `On the ${pname}`);
+  }
+  {
+    const r = net.fleet?.find(x => x.printer === net.info?.printer);
+    const [dc, words] = r ? pillState(r) : ['', D('connstate').textContent];
+    const many = setUpPrinters();
+    const v = el('span', {}, el('span', { class: 'dot ' + dc }), `${printerName()} · ${words}`);
+    if (many.length >= 2 && wz.pickPrinter) v.append(el('span', { class: 'prow' }, ...many.map(p =>
+      el('button', { class: 'pill' + (p.id === net.info?.printer ? ' cur' : ''), onclick: async () => { wz.pickPrinter = false; await switchPrinter(p.id); renderRecap(); } }, shortName(p.label)))));
+    rows.push(el('dt', {}, 'Printer'), el('dd', {}, v), el('button', { class: 'linkbtn', onclick: () => {
+      if (many.length >= 2) { wz.pickPrinter = !wz.pickPrinter; renderRecap(); } else openPrinter();
+    } }, 'Change'));
   }
   const iss = state.base && current ? getIssues() : [];
   const lines = iss.map(i => `${SKIP_NAME[i.id] || i.title}: ${wz.skipped.has(i.id) ? 'skipped, your call' : 'not looked at'}`);
