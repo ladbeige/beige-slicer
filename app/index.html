@@ -2062,10 +2062,22 @@ var SKIP_NAME = { supports: 'Supports', brim: 'Brim', orient: 'Flip', turn: 'Tur
 function wzHas() { return !!(state.base || state.kit); }
 function wzPlates() { return !!(state.kit && (setUpPrinters().length >= 2 || (state.layout?.length || 1) > 1 || state.kit.split)); }
 function wzSteps() { return wzHas() ? ['file', ...(state.kit ? ['count', ...(wzPlates() ? ['plates'] : [])] : []), 'settings', 'filament', 'checks', 'slice'] : ['file']; }
+// Last Guided step and plate per file, so reopening it picks up where they left off.
+const whereMap = () => { try { return JSON.parse(localStorage.getItem('beige-where') || '{}'); } catch { return {}; } };
+function rememberWhere() {
+  if (!wz.key) return;
+  try {
+    const m = whereMap();
+    m[wz.key] = { step: wz.at, plate: state.plateIdx || 0, at: Date.now() };
+    const keep = Object.entries(m).sort((a, b) => (b[1].at || 0) - (a[1].at || 0)).slice(0, 100);
+    localStorage.setItem('beige-where', JSON.stringify(Object.fromEntries(keep)));
+  } catch {}
+}
 function wzGo(step) {
   const steps = wzSteps(), i = steps.indexOf(step);
   if (i < 0) return;
   wz.at = step; wz.max = Math.max(wz.max, i);
+  rememberWhere();
   render();
   D('panel').scrollTop = 0;
 }
@@ -2081,7 +2093,12 @@ function renderWizard() {
   const key = state.kit ? 'kit:' + state.kit.file : wzHas() ? 'm:' + (state.name || '') : '';
   if (key !== wz.key || (wz.fresh && wzHas())) {
     wz.key = key; wz.fresh = false;
-    wz.at = wzHas() ? steps[1] : 'file'; wz.max = steps.indexOf(wz.at);
+    wz.at = wzHas() ? steps[1] : 'file';
+    if (wzHas()) {   // reopening a file: back to where they were, but never straight onto Slice
+      let r = whereMap()[key]?.step; if (r === 'slice') r = 'checks';
+      if (r && steps.includes(r)) wz.at = r;
+    }
+    wz.max = steps.indexOf(wz.at);
     wz.ret = null; wz.skipped = new Set();
   }
   if (wz.at === 'slice') wz.ret = null;
@@ -2554,7 +2571,11 @@ async function load3mf(file) {
   for (const o of objects) { const base = o.text || o.name; seen[base] = (seen[base] || 0) + 1; o.label = seen[base] > 1 ? `${base} (${seen[base]})` : base; }
   const kit = { file: file.name, objects, colors, notes, toolCount: colors.length, plates: Math.max(1, ...objects.map(o => o.plate)) };
   showPlate(kit, null, 0);
-  if (loadKitSave(kit)) { relayoutKit(); showMsg('Loaded your saved counts for this file.'); }
+  if (loadKitSave(kit)) {
+    relayoutKit(); showMsg('Loaded your saved counts for this file.');
+    const sp = whereMap()['kit:' + kit.file]?.plate;
+    if (sp > 0 && sp < (state.layout?.length || 0)) showPlate(kit, state.layout, sp);
+  }
 }
 
 // ---------- Save: counts, split and colour picks, per file ----------
