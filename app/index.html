@@ -2356,7 +2356,7 @@ function loadKitSave(kit) {
   kit.objects.forEach(o => { o.count = sv.counts[kitKey(o)] || 0; });
   if (!kit.objects.some(o => o.count)) { kit.objects.forEach(o => { o.count = o.plate === 1 ? 1 : 0; }); return false; }
   kit.maps = sv.maps || {};
-  kit.only = sv.only || null;
+  kit.only = null;   // old saves: one ticked printer now just means the one shown at the top
   kit.fillFirst = !!sv.fillFirst;
   kit.sent = (sv.sent || []).map(p => ({ ...p, counts: kit.objects.map(o => p.counts[kitKey(o)] || 0) }));
   const m = kit.maps[net.info?.printer];
@@ -2495,7 +2495,9 @@ function showPlate(kit, layout, idx) {
 // Every count to 0, ready to type a fresh list.
 function clearKit() {
   for (const o of state.kit.objects) o.count = 0;
+  state.kit.split = null; state.kit.only = null;   // fresh start: the printer shown at the top prints it
   kitBuilt = null;
+  saveKit(true);
   render();
   showMsg('All cleared. Type how many of each you want.');
 }
@@ -2517,7 +2519,20 @@ function relayoutKit() {
   const big = layout.tooBig || [];
   if (big.length) showMsg(`${big.join(', ')} ${big.length > 1 ? 'are' : 'is'} bigger than this printer's bed (${BED_W} × ${BED_D} mm), so ${big.length > 1 ? 'they are' : 'it is'} left out. Set ${big.length > 1 ? 'them' : 'it'} to 0, or print ${big.length > 1 ? 'them' : 'it'} on a bigger printer.`);
   else showMsg('');
-  if (!layout.length) { showMsg(kit.split || kit.only ? 'This printer has nothing to print in the split. Give it some, or pick another printer at the top.' : 'Pick at least one part to print.'); return; }
+  if (!layout.length) {
+    // Nothing for the printer shown at the top: empty the plate, don't leave an old picture up.
+    if (mesh) { scene.remove(mesh); mesh.traverse(o => o.geometry && o.geometry.dispose()); mesh = null; }
+    state.layout = []; state.plateIdx = 0; state.lastSlice = null;
+    const nm = id => shortName(net.info?.printers.find(p => p.id === id)?.label || id);
+    const here = nm(net.info?.printer);
+    const ins = kit.split ? Object.keys(kit.split.n).filter(p => kit.split.n[p] > 0).map(nm) : [];
+    showMsg(kit.split && !kit.split.share[net.info?.printer]
+      ? `This file is split between the ${ins.join(' and the ')}, so the ${here} gets nothing. Pick one of those at the top, or tick the ${here} under "Split between printers"${wz.mode === 'guided' ? ' (Plates step)' : ''}.`
+      : kit.split ? `The ${here}'s share of the split is 0. Give it some under "Split between printers", or pick another printer at the top.`
+      : kitTotal(kit) ? 'Pick at least one part to print.' : kit.sent?.length ? 'Everything is already printing or done.' : 'Pick at least one part to print.');
+    render();
+    return;
+  }
   showPlate(kit, layout, Math.min(state.plateIdx || 0, layout.length - 1));
 }
 
@@ -2663,8 +2678,8 @@ function kitNeed(kit) {
 }
 const kitTotal = kit => kitNeed(kit).reduce((n, c) => n + c, 0);
 function kitCounts(kit) {
-  // One printer ticked (kit.only): it prints everything, the others nothing.
-  if (!kit.split) return kit.only && kit.only !== net.info?.printer ? kit.objects.map(() => 0) : kitNeed(kit);
+  // No split: the printer shown at the top prints everything.
+  if (!kit.split) return kitNeed(kit);
   const sh = kit.split.share[net.info?.printer];   // not in the split: nothing to print here
   return kit.objects.map((o, i) => sh ? sh[i] || 0 : 0);
 }
@@ -2707,7 +2722,8 @@ function scaleShares(kit) {
 }
 function setSplit(kit, pids) {
   if (!pids.length) { render(); showMsg('Keep at least one printer ticked.'); return; }   // the last one stays ticked
-  if (pids.length === 1) { kit.split = null; kit.only = pids[0]; relayoutKit(); return; }
+  // One printer ticked: no split, and that printer is the one shown at the top.
+  if (pids.length === 1) { kit.split = null; kit.only = null; if (pids[0] !== net.info?.printer) switchPrinter(pids[0]); else relayoutKit(); return; }
   kit.only = null;
   const total = kitTotal(kit), n = {};
   pids.forEach((p, k) => n[p] = Math.floor(total / pids.length) + (k < total % pids.length ? 1 : 0));
@@ -2811,7 +2827,7 @@ function renderSplit(kit) {
   if (box.contains(document.activeElement) && document.activeElement.type === 'number') return;   // typing: leave it alone
   box.hidden = ps.length < 2;
   if (box.hidden) return;
-  const on = kit.split ? Object.keys(kit.split.n) : [kit.only || net.info.printer];
+  const on = kit.split ? Object.keys(kit.split.n) : [net.info.printer];
   const total = kitTotal(kit), cur = net.info.printer;
   const rows = ps.map(p => {
     const ticked = on.includes(p.id);
@@ -3142,7 +3158,7 @@ async function refreshInfo() {
     const p = net.info.printers.find(x => x.id === net.info.printer);
     // A different bed: redraw it, check the model again and lay plates out again.
     if (p && net.bedPid !== p.id) { net.bedPid = p.id; loadBedMap(); }
-    else if (p && state.kit?.split && net.kitPid !== p.id) relayoutKit();
+    else if (p && state.kit && net.kitPid !== p.id) relayoutKit();   // another printer shown: lay out its share
     if (p && state.kit && net.kitPid !== p.id) restoreKitMap(p.id);
     if (p) net.kitPid = p.id;
     if (p && applyBed(p.bed)) {
@@ -3301,6 +3317,7 @@ D('print').onclick = async () => {
 
 // Slice what's on screen with settings s. Returns the job (s may be updated).
 async function sliceNow(s) {
+  if (state.kit && state.layout && !state.layout.length) throw new Error('This printer has nothing to print. Pick how many, or pick the printer that has the parts at the top.');
   const headers = { 'Content-Type': 'application/octet-stream', 'X-Settings': b64(JSON.stringify(s)) };
   const thumb = thumbPNG();
   if (thumb) headers['X-Thumb'] = thumb;
