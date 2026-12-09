@@ -141,8 +141,8 @@ input.fname { font: 13px var(--mono); width: 100%; max-width: 260px; background:
 .panel { background: var(--stock); border-left: 3px solid var(--ink); overflow-y: auto; display: flex; flex-direction: column; }
 /* Guided mode: one step at a time, Back / Next at the bottom, a recap before slicing. */
 .wizbar { display: flex; align-items: center; gap: 10px; padding: 10px 22px; border-bottom: 3px solid var(--ink); }
-.wizsteps { display: flex; flex-wrap: wrap; gap: 2px 10px; list-style: none; margin: 0; padding: 0; flex: 1; font: 11px var(--mono); }
-.wizsteps button { background: none; border: 0; padding: 2px 0; font: inherit; color: var(--muted); }
+.wizsteps { display: flex; flex-wrap: nowrap; gap: 0 4px; list-style: none; margin: 0; padding: 0; flex: 1; font: 12px var(--mono); white-space: nowrap; }
+.wizsteps button { background: none; border: 0; padding: 2px 0; font: inherit; color: var(--muted); min-width: 18px; text-align: center; }
 .wizsteps button:not(:disabled):hover { color: var(--ink); text-decoration: underline; }
 .wizsteps button:disabled { opacity: .5; }
 .wizsteps .done button { color: var(--ink); }
@@ -155,9 +155,7 @@ input.fname { font: 13px var(--mono); width: 100%; max-width: 260px; background:
 .panel.guided > section.wzhold > :not(.wiznav) { display: none; }
 .panel:not(.guided) .wiznav, .panel:not(.guided) .recap { display: none; }
 .panel.guided[data-at="file"] #kit, .panel.guided[data-at="count"] #drop, .panel.guided[data-at="plates"] #drop { display: none; }
-.panel.guided[data-at="count"] #kit [data-kpart="plates"], .panel.guided[data-at="plates"] #kit [data-kpart="count"] { display: none; }
-.panel.guided #startopts[hidden] { display: block; }
-.panel.guided #startedit { display: none; }
+.panel.guided[data-at="count"][data-plates] #kit [data-kpart="plates"], .panel.guided[data-at="plates"] #kit [data-kpart="count"] { display: none; }
 .wiznav { display: flex; gap: 8px; padding: 12px 22px; }
 .wiznav .btn { flex: 1; }
 .wiznav .btn.primary { flex: 2; }
@@ -165,14 +163,15 @@ input.fname { font: 13px var(--mono); width: 100%; max-width: 260px; background:
 .wizask { font-size: 13px; color: var(--muted); margin: 0 0 12px; }
 .recap { padding: 14px 22px 4px; }
 .recap h2 { margin-bottom: 10px; }
-.recap dl { display: grid; grid-template-columns: auto 1fr auto; gap: 6px 12px; margin: 0; align-items: baseline; }
+.recap dl { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 6px 12px; margin: 0; align-items: baseline; }
 .recap dt { font: 11px var(--mono); color: var(--muted); }
-.recap dd { margin: 0; font-weight: 650; }
+.recap dd { margin: 0; font-weight: 650; min-width: 0; overflow-wrap: anywhere; }
 .recap dd small { display: block; font-weight: 450; color: var(--muted); }
 .recap .sw { display: inline-block; width: 10px; height: 10px; border: 1px solid var(--ink); margin-right: 6px; vertical-align: -1px; }
 .panel > section { padding: 18px 22px 20px; border-bottom: 3px solid var(--ink); }
 .panel > section:last-child { border-bottom: 0; padding: 0; margin-top: auto; position: sticky; bottom: 0; z-index: 1; background: var(--stock); border-top: 3px solid var(--ink); }
 .panel > section:nth-last-child(2) { border-bottom: 0; }
+.panel.guided[data-at="slice"] > section[data-step="slice"] { margin-top: 0; border-top: 0; }
 h2 { font: 900 24px/1 var(--font); letter-spacing: -0.035em; margin: 0 0 14px; }
 h3 { font: 900 26px/1.05 var(--font); letter-spacing: -0.035em; }
 
@@ -1887,7 +1886,8 @@ function renderPanel() {
 var WZ = { file: 'File', count: 'How many', plates: 'Plates', settings: 'Settings', filament: 'Filament', checks: 'Checks', slice: 'Slice' };
 var wz = { mode: (() => { try { return localStorage.getItem('beige-mode') || 'guided'; } catch { return 'guided'; } })(), at: 'file', key: '', max: 0, fresh: false };
 function wzHas() { return !!(state.base || state.kit); }
-function wzSteps() { return wzHas() ? ['file', ...(state.kit ? ['count', 'plates'] : []), 'settings', 'filament', 'checks', 'slice'] : ['file']; }
+function wzPlates() { return !!(state.kit && (setUpPrinters().length >= 2 || (state.layout?.length || 1) > 1 || state.kit.split)); }
+function wzSteps() { return wzHas() ? ['file', ...(state.kit ? ['count', ...(wzPlates() ? ['plates'] : [])] : []), 'settings', 'filament', 'checks', 'slice'] : ['file']; }
 function wzGo(step) {
   const steps = wzSteps(), i = steps.indexOf(step);
   if (i < 0) return;
@@ -1909,14 +1909,16 @@ function renderWizard() {
     wz.key = key; wz.fresh = false;
     wz.at = wzHas() ? steps[1] : 'file'; wz.max = steps.indexOf(wz.at);
   }
-  if (!steps.includes(wz.at)) { wz.at = 'file'; wz.max = 0; }
+  if (!steps.includes(wz.at)) wz.at = wzHas() ? (steps.includes('count') ? 'count' : steps[1]) : 'file';
+  wz.max = Math.min(wz.max, steps.length - 1);
   const at = steps.indexOf(wz.at);
   panel.classList.toggle('guided', guided);
   panel.dataset.at = wz.at;
+  panel.toggleAttribute('data-plates', steps.includes('plates'));
   D('wizmode').replaceChildren(...[['guided', 'Guided'], ['open', 'Open']].map(([m, label]) =>
     el('button', { class: 'pill' + (wz.mode === m ? ' cur' : ''), title: m === 'guided' ? 'One step at a time' : 'Everything on one page', onclick: () => setMode(m) }, label)));
   D('wizsteps').replaceChildren(...steps.map((st, i) => {
-    const b = el('button', { onclick: () => wzGo(st) }, `${i + 1} ${WZ[st]}`);
+    const b = el('button', { title: WZ[st], 'aria-label': WZ[st], onclick: () => wzGo(st) }, i === at ? `${i + 1} ${WZ[st]}` : `${i + 1}`);
     b.disabled = i > wz.max;
     return el('li', { class: i === at ? 'cur' : i < at || i <= wz.max ? 'done' : '' }, b);
   }));
@@ -1947,7 +1949,7 @@ function renderWizard() {
 // Everything it's about to slice with, each with a way back to change it.
 function renderRecap() {
   const rows = [], edit = st => el('button', { class: 'linkbtn', onclick: () => wzGo(st) }, 'Change');
-  const row = (k, v, st, sub) => rows.push(el('dt', {}, k), el('dd', {}, v, sub ? el('small', {}, sub) : ''), st ? edit(st) : el('span'));
+  const row = (k, v, st, sub) => rows.push(el('dt', {}, k), el('dd', { title: typeof v === 'string' ? v : '' }, v, sub ? el('small', {}, sub) : ''), st ? edit(st) : el('span'));
   row('File', state.kit ? state.kit.file : state.name || '', 'file');
   if (state.kit) {
     const plates = state.layout ? state.layout.length : 1;
