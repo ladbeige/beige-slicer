@@ -1947,7 +1947,8 @@ function renderPanel() {
 // One step at a time with Back / Next, ending on a recap, so nobody slices without
 // seeing the colours and settings. "Open" shows the whole panel at once, like before.
 var WZ = { file: 'File', count: 'How many', plates: 'Plates', settings: 'Settings', filament: 'Filament', checks: 'Checks', slice: 'Slice' };
-var wz = { mode: (() => { try { return localStorage.getItem('beige-mode') || 'guided'; } catch { return 'guided'; } })(), at: 'file', key: '', max: 0, fresh: false };
+var wz = { mode: (() => { try { return localStorage.getItem('beige-mode') || 'guided'; } catch { return 'guided'; } })(), at: 'file', key: '', max: 0, fresh: false, ret: null, skipped: new Set() };
+var SKIP_NAME = { supports: 'Supports', brim: 'Brim', orient: 'Flip', turn: 'Turn to fit', big: 'Scale to fit', tiny: 'Inches' };
 function wzHas() { return !!(state.base || state.kit); }
 function wzPlates() { return !!(state.kit && (setUpPrinters().length >= 2 || (state.layout?.length || 1) > 1 || state.kit.split)); }
 function wzSteps() { return wzHas() ? ['file', ...(state.kit ? ['count', ...(wzPlates() ? ['plates'] : [])] : []), 'settings', 'filament', 'checks', 'slice'] : ['file']; }
@@ -1971,7 +1972,9 @@ function renderWizard() {
   if (key !== wz.key || (wz.fresh && wzHas())) {
     wz.key = key; wz.fresh = false;
     wz.at = wzHas() ? steps[1] : 'file'; wz.max = steps.indexOf(wz.at);
+    wz.ret = null; wz.skipped = new Set();
   }
+  if (wz.at === 'slice') wz.ret = null;
   if (!steps.includes(wz.at)) wz.at = wzHas() ? (steps.includes('count') ? 'count' : steps[1]) : 'file';
   wz.max = Math.min(wz.max, steps.length - 1);
   const at = steps.indexOf(wz.at);
@@ -1982,8 +1985,8 @@ function renderWizard() {
     el('button', { class: 'pill' + (wz.mode === m ? ' cur' : ''), title: m === 'guided' ? 'One step at a time' : 'Everything on one page', onclick: () => setMode(m) }, label)));
   D('wizsteps').replaceChildren(...steps.map((st, i) => {
     const b = el('button', { title: WZ[st], 'aria-label': WZ[st], onclick: () => wzGo(st) }, i === at ? `${i + 1} ${WZ[st]}` : `${i + 1}`);
-    b.disabled = i > wz.max;
-    return el('li', { class: i === at ? 'cur' : i < at || i <= wz.max ? 'done' : '' }, b);
+    b.disabled = !wzHas() && i > 0;
+    return el('li', { class: i === at ? 'cur' : i < at ? 'done' : '' }, b);
   }));
   for (const sec of panel.querySelectorAll(':scope > section')) {
     const own = sec.dataset.step.split(' ');
@@ -2002,7 +2005,13 @@ function renderWizard() {
     if (wz.at === 'filament') label = hasColours() && shownColors().length > 1 ? 'The colours are right' : 'That spool is right';
     if (wz.at === 'checks') { const n = state.base && current ? getIssues().length : 0; if (n) label = `Carry on, ${n} not fixed`; }
     if (wz.at === 'count' && state.kit && !kitCounts(state.kit).some(c => c > 0)) label = 'Pick how many first';
-    const next = el('button', { class: 'btn primary', onclick: () => wzGo(steps[at + 1]) }, label);
+    const back = wz.ret && wz.at !== 'slice';
+    if (back) label = label === 'Pick how many first' ? label : 'Back to summary';
+    const next = el('button', { class: 'btn primary', onclick: () => {
+      if (back) return wzGo('slice');
+      if (wz.at === 'checks') wz.skipped = new Set(state.base && current ? getIssues().map(i => i.id) : []);
+      wzGo(steps[at + 1]);
+    } }, label);
     next.disabled = !wzHas() || label === 'Pick how many first';
     nav.push(next);
   }
@@ -2011,7 +2020,7 @@ function renderWizard() {
 }
 // Everything it's about to slice with, each with a way back to change it.
 function renderRecap() {
-  const rows = [], edit = st => el('button', { class: 'linkbtn', onclick: () => wzGo(st) }, 'Change');
+  const rows = [], edit = st => el('button', { class: 'linkbtn', onclick: () => { wz.ret = 'slice'; wzGo(st); } }, 'Change');
   const row = (k, v, st, sub) => rows.push(el('dt', {}, k), el('dd', { title: typeof v === 'string' ? v : '' }, v, sub ? el('small', {}, sub) : ''), st ? edit(st) : el('span'));
   row('File', state.kit ? state.kit.file : state.name || '', 'file');
   if (state.kit) {
@@ -2033,10 +2042,28 @@ function renderRecap() {
     const v = el('span', {}, sw(SLOTS[state.slot]?.color || '#888'), spool(state.slot));
     row('Filament', v, 'filament', hasColours() && shownColors().length > 1 ? 'All colours from this one spool' : `On the ${pname}`);
   }
-  const n = state.base && current ? getIssues().length : 0;
-  row('Checks', n ? `${n} not fixed` : 'All good', 'checks');
+  const iss = state.base && current ? getIssues() : [];
+  const lines = iss.map(i => `${SKIP_NAME[i.id] || i.title}: ${wz.skipped.has(i.id) ? 'skipped, your call' : 'not looked at'}`);
+  const cv = el('span');
+  (lines.length ? lines : ['All good']).forEach((t, k) => cv.append(k ? el('br') : '', t));
+  row('Checks', cv, 'checks');
   D('recap').replaceChildren(el('h2', {}, 'About to slice'), el('dl', {}, ...rows));
 }
+document.addEventListener('keydown', e => {
+  if (wz.mode !== 'guided' || e.repeat || e.defaultPrevented || e.ctrlKey || e.metaKey) return;
+  if (document.querySelector('dialog[open]') || !D('watch').hidden) return;
+  const f = document.activeElement;
+  if (f && f.closest && f.closest('input, textarea, select, [contenteditable]')) return;
+  const nav = D('wiznav');
+  if (e.key === 'Enter' && !e.altKey && !e.shiftKey) {
+    if (f && f.closest && f.closest('button, a, summary')) return;
+    const b = nav.querySelector('.btn.primary');
+    if (b && !b.disabled) { e.preventDefault(); b.click(); }
+  } else if (e.key === 'ArrowLeft' && e.altKey) {
+    const b = [...nav.querySelectorAll('button')].find(x => x.textContent === 'Back');
+    if (b && !b.disabled) { e.preventDefault(); b.click(); }
+  }
+});
 
 // ---------- before / after printing ----------
 const BEDCHECK = { quick: ['Quick', 'Only where it prints, 9 spots'], normal: ['Normal', 'Whole bed, the printer\'s own check'], off: ['Skip', 'Use the last check'] };
