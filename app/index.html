@@ -112,6 +112,9 @@ button.pill:hover { background: var(--ink); color: var(--stock); }
 .kitnav { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 8px; }
 .kitsplit { margin-top: 6px; }
 .kitproj { margin: 0 0 14px; padding: 10px 12px; border: 2px solid var(--ink); }
+.kitproj.slim { padding: 6px 10px; }
+.projline { display: flex; gap: 10px; align-items: baseline; font-size: 13px; }
+.projline .dims, .projline .linkbtn { white-space: nowrap; }
 .projhead { display: flex; gap: 10px; align-items: baseline; margin-bottom: 8px; }
 .projhead h3 { margin: 0; font-size: 20px; }
 .projnums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 8px; }
@@ -2732,6 +2735,13 @@ function renderProject(kit) {
   const printing = (kit.sent || []).filter(p => p.status === 'printing').reduce((n, p) => n + p.counts.reduce((a, b) => a + b, 0), 0);
   const done = (kit.sent || []).filter(p => p.status === 'done').reduce((n, p) => n + p.counts.reduce((a, b) => a + b, 0), 0);
   const left = kitTotal(kit);
+  if (!kit.sent?.length) {
+    box.classList.add('slim');
+    box.replaceChildren(el('div', { class: 'projline' }, el('b', {}, 'Project'), el('span', { class: 'dims' }, `${want} parts · nothing sent yet`),
+      state.layout?.[state.plateIdx]?.length ? el('button', { class: 'linkbtn', style: 'margin-left:auto', onclick: projectMarkShown, title: 'For a plate printed from USB, or sent before this project kept track' }, 'Save plate as sent') : ''));
+    return;
+  }
+  box.classList.remove('slim');
   const name = id => shortName(net.info?.printers.find(p => p.id === id)?.label || id);
   const rows = (kit.sent || []).map((pl, k) => {
     const n = pl.counts.reduce((a, b) => a + b, 0);
