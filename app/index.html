@@ -469,6 +469,7 @@ setTimeout(() => { const b = document.getElementById('boot'); if (!b) return;
         <p>Chuck a model in here. STL or 3MF (multicolour works), or a few STLs, one per colour.</p>
         <div class="row">
           <button class="btn primary" id="pick">Choose file</button>
+          <button class="btn" id="connectfirst" hidden>Connect your printer</button>
           <button class="btn" data-sample="coin">My coin</button>
           <button class="btn" data-sample="b">The B</button>
           <button class="btn" data-sample="hook">A hook</button>
@@ -3396,13 +3397,15 @@ async function refreshInfo() {
     document.getElementById('connname').textContent = p ? shortName(p.label) : 'Printer';
     renderStart();   // this printer may not do every bed check, park or flow option
     const c = net.info.connection;
-    net.configured = !!(c.ip && (c.serial || p?.fields.indexOf('serial') < 0));
+    const fl = p?.fields || [];
+    net.configured = !!(c.ip && (!fl.includes('serial') || c.serial) && (!fl.includes('checkCode') || p?.driver === 'duet' || c.hasCheckCode));
+    showConnectFirst();
     const problems = p?.problems || [];
     document.getElementById('printnote').textContent = problems.length
       ? 'Can\'t slice yet: ' + problems.join('; ') + '.'
       : 'Rough guess for now. Slicing gives the real time.';
   } catch {
-    net.server = false;
+    net.server = false; showConnectFirst();
     setConn('off', 'no app', 'open the Beige Slicer shortcut to slice and print');
     document.getElementById('printnote').textContent = 'Checks only. Open the app with the Beige Slicer shortcut to slice and print.';
     return;
@@ -3410,9 +3413,16 @@ async function refreshInfo() {
   await refreshStatus();
 }
 
+const curP = () => net.info?.printers?.find(p => p.id === net.info?.printer);
+const fileOnly = () => curP()?.driver === 'none';
+// First run: a button next to Choose file, until a printer is set up (or you pick file-only).
+function showConnectFirst() { D('connectfirst').hidden = !(net.server && !net.configured && !fileOnly()); }
+document.getElementById('connectfirst').onclick = () => openPrinter();
+
 async function refreshStatus() {
   if (!net.server) return;
-  if (!net.configured) { net.live = false; net.status = null; showMySpools(); setConn('off', 'not set up', 'not set up, tap to connect'); render(); return; }
+  if (fileOnly()) { net.live = false; net.status = null; showMySpools(); setConn('off', 'file only', 'Saves the file only, copy it over yourself'); showConnectFirst(); render(); return; }
+  if (!net.configured) { net.live = false; net.status = null; showMySpools(); setConn('off', 'not set up', 'not set up, tap to connect'); showConnectFirst(); render(); return; }
   try { net.status = await api('/api/status'); } catch (e) { net.status = { online: false, error: e.message }; }
   const st = net.status;
   if (!st.online) { net.live = false; showMySpools(); { const w = offWords(st); setConn('off', w === 'offline' ? 'can\'t reach it' : w, w === 'offline' ? 'can\'t reach the printer' : w); } render(); return; }
@@ -3617,7 +3627,7 @@ async function sliceAllPlates() {
 }
 
 function showAllPlates(done) {
-  const online = net.configured && net.status?.online;
+  const online = !fileOnly() && net.configured && net.status?.online;
   const tm = timingModel(), factor = tm.factor || 1;
   const save = async (d, btn) => {
     btn.disabled = true; btn.textContent = 'Saving…';
@@ -3646,6 +3656,7 @@ function showAllPlates(done) {
   const total = done.reduce((t, d) => t + (d.job.stats.time || 0) * factor, 0);
   dlgShow({ title: `${done.length} plates sliced`, pairs: [...rows, ['Total printing', fmtTime(total)]],
     note: (online ? 'Each plate is saved as its own file. Start them from the printer\'s screen (Files), one after another. '
+      : fileOnly() ? 'Save each plate\'s G-code and copy them over on a USB stick or SD card. '
       : 'Connect the printer to save them over Wi-Fi, or save each G-code for a USB stick. ') +
       'To print a plate on another printer, pick that printer at the top, pick the plate, and slice it.',
     buttons: [closeBtn('Done'), online ? all : ''].filter(Boolean) });
@@ -3727,8 +3738,17 @@ function showSliced(s, extra = {}) {
   const previewBtn = el('button', { class: 'btn', onclick: () => { dlg.close(); openPreview(); } }, 'Preview layers');
   const note = [extra.warn, ...(job.notes || [])].filter(Boolean).join(' ');
   const st2 = net.status;
-  let main, saveBtn = null, status = '';
-  if (!net.configured || !st2?.online) {
+  let main, saveBtn = null, status = '', again = [];
+  const asMain = () => { download.className = 'btn primary'; download.textContent = 'Save G-code'; return download; };
+  if (fileOnly()) {
+    main = asMain();
+    status = 'Save it and copy it over on a USB stick or SD card.';
+  } else if (net.configured && !st2?.online) {
+    main = asMain();
+    status = `${pn} isn't answering (${offWords(st2 || {})}). Save it for USB, or try again when it's back.`;
+    again = [el('button', { class: 'linkbtn', onclick: async () => { await refreshStatus(); showSliced(s, extra); } }, 'Try again'),
+      el('button', { class: 'linkbtn', onclick: () => { dlg.close(); openPrinter(); } }, 'Printer settings')];
+  } else if (!net.configured) {
     main = el('button', { class: 'btn primary', onclick: () => { dlg.close(); openPrinter(); } }, 'Connect printer');
     status = 'No printer connected. Connect one to send it over Wi-Fi, or save it for a USB stick.';
   } else if (!IDLE.includes(st2.state)) {
@@ -3740,8 +3760,8 @@ function showSliced(s, extra = {}) {
   }
   main.style.width = '100%'; main.style.justifyContent = 'center';
   const wrap = el('div', { style: 'width:100%;display:grid;gap:8px' }, main,
-    el('div', { class: 'row', style: 'gap:8px;justify-content:flex-start' }, ...[saveBtn, download, previewBtn].filter(Boolean)),
-    el('div', {}, el('button', { class: 'linkbtn', onclick: () => dlg.close() }, 'Close')));
+    el('div', { class: 'row', style: 'gap:8px;justify-content:flex-start' }, ...[saveBtn, main === download ? null : download, previewBtn].filter(Boolean)),
+    el('div', { class: 'row', style: 'gap:12px;justify-content:flex-start' }, ...again, el('button', { class: 'linkbtn', onclick: () => dlg.close() }, 'Close')));
   dlgShow({ title: extra.title || 'Sliced. Ready when you are', msg: [extra.msg, status].filter(Boolean).join(' '), pairs, note, buttons: [wrap] });
   D('dlgsum2').replaceChildren(...more.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]));
   D('dlgmore').hidden = false; D('dlgmore').open = false;
