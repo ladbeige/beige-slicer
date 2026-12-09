@@ -74,13 +74,12 @@ svg.ico { width: 1em; height: 1em; vertical-align: -0.14em; flex: none; }
 .pills .pill + .pill { border-left: 0; }
 .pill b { font-weight: 700; }
 /* One pill per printer; about three fit, more scroll sideways. */
-.fleetpills { display: flex; max-width: 34rem; overflow-x: auto; scrollbar-width: thin; }
-.fleetpills .pill { flex: none; white-space: nowrap; border-left: 0; }
+.fleetpills { display: flex; flex-wrap: wrap; justify-content: flex-end; overflow: visible; }
+.fleetpills .pill { flex: none; white-space: nowrap; border: 2px solid var(--ink); margin: 0 0 -2px -2px; }
 @media (max-width: 1400px) {
   /* Narrower windows: printers get their own row under v1.2 and Watch. */
-  .pills { flex-wrap: wrap; justify-content: flex-end; max-width: 390px; }
+  .pills { flex-wrap: wrap; justify-content: flex-end; max-width: min(560px, calc(100% - 250px)); }
   .fleetpills { flex-basis: 100%; max-width: 100%; justify-content: flex-start; margin-top: -2px; }
-  .fleetpills .pill:first-child { border-left: 2px solid var(--ink); }
 }
 .pill.cur, button.pill.cur:hover { background: var(--ink); color: var(--stock); }
 button.pill:hover { background: var(--ink); color: var(--stock); }
@@ -634,6 +633,7 @@ function applyBed(bed) {
   if (w === BED_W && d === BED_D && h === BED_H) return false;
   BED_W = w; BED_D = d; BED_H = h; USABLE_W = w - 2; USABLE_D = d - 2; USABLE_H = h - 2;
   drawBed();
+  frameView(new THREE.Box3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(BED_W, BED_D, 1)));
   return true;
 }
 // The printer's real shape from the server (net.info printers[].geom): keep-out boxes,
@@ -761,6 +761,33 @@ camera.position.set(BED_W / 2, -250, 150);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.set(BED_W / 2, BED_D / 2, 30);
 controls.update();
+// Fit a box in view: look from the front, a bit above, and back off until all 8 corners sit inside the frame.
+let userMoved = false, lastBox = null, frameKey = '';
+controls.addEventListener('start', () => { userMoved = true; });
+function frameView(box) {
+  lastBox = box.clone();
+  const target = box.getCenter(new THREE.Vector3());
+  const rad = box.getBoundingSphere(new THREE.Sphere()).radius || 100;
+  const dir = new THREE.Vector3(0, -Math.cos(35 * Math.PI / 180), Math.sin(35 * Math.PI / 180)).normalize();
+  const vf = camera.fov * Math.PI / 180, hf = 2 * Math.atan(Math.tan(vf / 2) * (camera.aspect || 1));
+  let d = rad / Math.sin(Math.min(vf, hf) / 2);
+  const v = new THREE.Vector3();
+  for (let i = 0; i < 5; i++) {
+    camera.position.copy(target).addScaledVector(dir, d);
+    camera.lookAt(target);
+    camera.updateMatrixWorld();
+    let m = 0;
+    for (let c = 0; c < 8; c++) {
+      v.set(c & 1 ? box.max.x : box.min.x, c & 2 ? box.max.y : box.min.y, c & 4 ? box.max.z : box.min.z).project(camera);
+      m = Math.max(m, Math.abs(v.x) / 0.9, Math.abs(v.y) / 0.75);
+    }
+    d = Math.min(3000, Math.max(60, d * (m || 1)));
+  }
+  camera.position.copy(target).addScaledVector(dir, d);
+  camera.lookAt(target);
+  controls.target.copy(target);
+  controls.update();
+}
 scene.add(new THREE.HemisphereLight(0xffffff, 0x666666, 1.6));
 const sun = new THREE.DirectionalLight(0xffffff, 1.4);
 sun.position.set(-150, -200, 400);
@@ -850,6 +877,7 @@ function resize() {
   renderer.setSize(w, h);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
+  if (!userMoved && lastBox && !pv.on) frameView(lastBox);
 }
 new ResizeObserver(resize).observe(view);
 renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
@@ -1375,7 +1403,12 @@ function rebuild() {
   }
   scene.add(mesh);
   drawMarks(a.size.z);
-  controls.target.set(BED_W / 2, BED_D / 2, Math.min(a.size.z / 2, 80));
+  const key = BED_W + 'x' + BED_D + '|' + (state.kit?.file || state.name) + '|' + state.plateIdx + '|' + state.layout?.length;
+  if (key !== frameKey) {
+    frameKey = key; userMoved = false;
+    const box = new THREE.Box3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(BED_W, BED_D, Math.max(a.size.z, 1)));
+    frameView(box.union(new THREE.Box3().setFromObject(mesh)));
+  }
   document.getElementById('fdims').textContent =
     `${a.size.x.toFixed(0)} × ${a.size.y.toFixed(0)} × ${a.size.z.toFixed(0)} mm` + (state.scale !== 1 ? ` · scaled ${(state.scale * 100).toFixed(0)}%` : '');
   document.getElementById('legend').classList.toggle('hidden', !(a.overhang > 0 && !state.supports));
@@ -3146,7 +3179,7 @@ async function switchPrinter(pid) {
 // their status and switch to that printer when clicked.
 // Why a printer isn't answering, in a few words.
 function offWords(r) {
-  if (r.looking) return 'moved, looking for it…';
+  if (r.looking) return 'finding it…';
   if (/check code|serial number/i.test(r.error || '')) return 'check code wrong';
   return 'offline';
 }
@@ -3164,7 +3197,7 @@ function renderPills(rows) {
   const kids = rows.map(r => {
     if (r.printer === cur) return D('conn');
     const [dot, words] = pillState(r);
-    return el('button', { class: 'pill', title: `Switch to ${r.label}`, onclick: () => switchPrinter(r.printer) },
+    return el('button', { class: 'pill', title: `${r.label}: ${words} · click to switch`, onclick: () => switchPrinter(r.printer) },
       el('span', { class: 'dot ' + dot }), el('b', {}, shortName(r.label)), ` · ${words}`);
   });
   if (!rows.some(r => r.printer === cur)) kids.unshift(D('conn'));
