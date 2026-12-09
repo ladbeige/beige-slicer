@@ -1474,6 +1474,7 @@ function loadGeometry(geom, name, opts = {}) {
   if (opts.keepMap && keep) Object.assign(state, keep);
   if (state.colors && state.colors.length > 1 && !opts.keepMap) { autoMap(state.colors); if (state.kit) saveKitMap(); }
   state.openEdges = opts.openEdges ?? countOpenEdges(g);
+  state.geomVer = (state.geomVer || 0) + 1;
   cache.clear();
   document.getElementById('drop').classList.add('hidden');
   document.getElementById('fileinfo').classList.remove('hidden');
@@ -1805,6 +1806,7 @@ function render() {
   syncSlot();
   renderPanel();
   renderWizard();
+  schedulePreslice();
 }
 function renderPanel() {
   renderKit();
@@ -1956,6 +1958,12 @@ function renderPanel() {
     el('dd', { class: 'facts' }, `${goal.label} ${goal.layer} mm · ${fmtTime(prep.secs)} warm-up${sliced ? '' : kitNote}`));
   printBtn.disabled = false;
   printBtn.textContent = job?.key && job.key === fullKey() ? 'Sliced: print or save it' : issues.length ? 'Print it anyway' : 'Slice it';
+  const pn = document.getElementById('printnote');
+  if (pre?.run) pn.textContent = 'Slicing in the background…';
+  else if (pre && pn.textContent === 'Slicing in the background…') {
+    const pr = net.info?.printers?.find(x => x.id === net.info.printer)?.problems || [];
+    pn.textContent = pr.length ? "Can't slice yet: " + pr.join('; ') + '.' : 'Rough guess for now. Slicing gives the real time.';
+  }
 }
 
 // ---------- guided mode ----------
@@ -3421,6 +3429,11 @@ function thumbPNG() {
 
 let job = null;
 D('print').onclick = async () => {
+  if (pre.run && net.server) {
+    dlgShow({ title: 'Slicing…', pairs: [['Model', settings().model], ['Quality', `${GOALS[state.goal].label} · ${settings().layer_height} mm`]],
+      note: 'The slicer is working out every layer. Small parts take a few seconds, big ones up to a minute.', buttons: [], busy: true });
+    await pre.run.catch(() => {});
+  }
   // Same model and settings as the last slice: don't slice again, just reopen its dialog.
   if (job?.key && job.key === fullKey() && net.server) { await refreshStatus(); showSliced(job.s); return; }
   const s = settings();
@@ -3557,7 +3570,32 @@ function showAllPlates(done) {
 // the colours and slots, and every setting.
 function fullKey() {
   return JSON.stringify([state.name, state.rot, state.turn, state.scale, state.plateIdx, state.layout?.[state.plateIdx], settings(),
-    current?.g?.uuid, state.origin, state.oneColour, (state.colors || []).map(c => [c.tool, c.slot, c.color])]);
+    state.geomVer, state.origin, state.oneColour, (state.colors || []).map(c => [c.tool, c.slot, c.color])]);
+}
+var pre = { key: null, run: null, timer: 0, err: '', again: false };
+function schedulePreslice() {
+  if (!pre || !wz || wz.mode !== 'guided' || wz.at !== 'slice' || !net.server || !state.base || D('dlg').open || pv.on || !D('watch').hidden) return;
+  if (state.kit && state.layout && !state.layout.length) return;
+  if ((net.info?.printers?.find(p => p.id === net.info.printer)?.problems || []).length) return;
+  const k = fullKey();
+  if (k === job?.key || k === pre.key) return;
+  clearTimeout(pre.timer);
+  pre.timer = setTimeout(runPreslice, 800);
+}
+async function runPreslice() {
+  if (pre.run) { pre.again = true; return; }
+  const k = fullKey(), s = settings();
+  pre.key = k; pre.err = '';
+  pre.run = sliceNow(s);
+  render();
+  try {
+    const j = await pre.run;
+    if (fullKey() === k) {
+      job = j; j.s = s; j.key = k;
+      if (j.stats?.time) state.lastSlice = { key: sliceKey(), secs: j.stats.time, tower: j.stats.tower_box || null };
+    }
+  } catch (e) { pre.err = e.message; }
+  finally { pre.run = null; if (pre.again) { pre.again = false; schedulePreslice(); } render(); }
 }
 function sliceKey() { const { start, ...rest } = settings(); return JSON.stringify([state.name, state.rot, state.turn, state.scale, rest]); }
 const printerName = () => { const p = net.info?.printers?.find(p => p.id === net.info.printer); return p ? shortName(p.label) : 'printer'; };
