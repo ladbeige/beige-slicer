@@ -637,6 +637,9 @@ def slice_parts(printer, parts, settings, materials, workdir, project=None, scal
     origin = tuple(printer.get("bed_origin") or (0, 0))   # custom printers can have the bed's corner below 0
 
     machine = store.flatten(s["machine"])
+    for key, value in machine.items():   # a few brands wrap their G-code in a list
+        if key.endswith("_gcode") and isinstance(value, list):
+            machine[key] = "\n".join(value)
     process = store.flatten(s["process"])
     # Start G-code fixes for profiles made for another Orca fork (the U1's uses
     # Snapmaker-only variables that plain OrcaSlicer can't read).

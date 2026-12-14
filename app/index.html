@@ -586,7 +586,7 @@ setTimeout(() => { const b = document.getElementById('boot'); if (!b) return;
   <div class="optlabel">In 1.2</div>
   <ul>
     <li>Three tested printers: Flashforge AD5X, Creality K1C and Snapmaker U1.</li>
-    <li>Add your printer: Creality, Flashforge and Snapmaker are built in, or bring one from any Orca-based slicer.</li>
+    <li>Add your printer: OrcaSlicer's printer profiles are built in, or bring your own from any Orca-based slicer.</li>
     <li>Batch printing: lots of copies, split across your printers so they finish together.</li>
     <li>Find printers on my network: one button finds them all.</li>
     <li>Nozzle sizes: 0.4, 0.6 and 0.8, with layer heights to match.</li>
@@ -634,7 +634,7 @@ setTimeout(() => { const b = document.getElementById('boot'); if (!b) return;
     </div>
     <div id="pscanned"></div>
     <div class="form" id="padd" hidden style="border:2px solid var(--ink);padding:12px">
-      <p class="note" style="margin:0">Creality, Flashforge and Snapmaker are built into Beige. Other brands come from an Orca-based slicer on this PC (OrcaSlicer, Orca-Flashforge, Snapmaker Orca, Bambu Studio). Your own saved presets are marked ★ and come first. Not in the list? Open that slicer, add your printer there, save, then come back.</p>
+      <p class="note" style="margin:0">Most printers are built into Beige. If yours isn't, or you want your own settings, it can come from an Orca-based slicer on this PC (OrcaSlicer, Orca-Flashforge, Snapmaker Orca, Bambu Studio). Your own saved presets are marked ★ and come first. Not in the list? Open that slicer, add your printer there, save, then come back.</p>
       <label>Search <input id="paddq" placeholder="e.g. Kobra, Voron, K1" autocomplete="off"></label>
       <label>Printer <select id="paddm"></select></label>
       <label>Print settings <select id="paddp"></select></label>
@@ -4222,9 +4222,9 @@ const padd = { found: null, opts: null };
 const pickedMachine = () => padd.found?.[+D('paddm').value];
 function fillAddList() {
   const q = D('paddq').value.trim().toLowerCase();
-  const list = (padd.found || []).map((m, i) => [m, i]).filter(([m]) => !q || m.name.toLowerCase().includes(q) || m.app_label.toLowerCase().includes(q));
+  const list = (padd.found || []).map((m, i) => [m, i]).filter(([m]) => !q || m.name.toLowerCase().includes(q) || m.app_label.toLowerCase().includes(q) || (m.vendor || '').toLowerCase().includes(q));
   const groups = {};
-  for (const [m, i] of list) (groups[m.mine ? 'Your saved printers' : m.app_label + (m.untested ? ' (untested)' : '')] ??= []).push([m, i]);
+  for (const [m, i] of list) (groups[m.mine ? 'Your saved printers' : (m.app === 'Beige' ? (m.vendor === 'BBL' ? 'Bambu Lab' : m.vendor) : m.app_label + (m.untested ? ' (untested)' : ''))] ??= []).push([m, i]);
   D('paddm').replaceChildren(...Object.entries(groups).map(([g, items]) => {
     const og = el('optgroup', { label: g });
     og.append(...items.slice(0, 300).map(([m, i]) => el('option', { value: i }, (m.mine ? '★ ' : '') + m.name + (m.mine ? ' · ' + m.app_label : ''))));

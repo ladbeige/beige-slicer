@@ -14,7 +14,7 @@ Beige Slicer's slicing engine is OrcaSlicer, used unchanged:
 | What | Where | Licence |
 |---|---|---|
 | [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer) 2.5.3 portable build (downloaded by `get_orca.py`, included in the installer) | `orca/` | AGPL-3.0, see `orca/LICENSE.txt`. Source: https://github.com/OrcaSlicer/OrcaSlicer/tree/v2.5.3 |
-| OrcaSlicer 2.5.3 printer profiles for Flashforge, Creality, Snapmaker and its filament library | `orca-profiles/` | AGPL-3.0, see `orca-profiles/ORCASLICER-LICENSE.txt` |
+| OrcaSlicer 2.5.3 printer profiles (all brands, data files only) and its filament library | `orca-profiles/` | AGPL-3.0, see `orca-profiles/ORCASLICER-LICENSE.txt` |
 
 The installer also includes, unchanged:
 

@@ -3,11 +3,12 @@
 Beige Slicer comes with three printers it has printed on (Flashforge AD5X,
 Creality K1C, Snapmaker U1). You can add your own.
 
-**Creality, Flashforge and Snapmaker printers need nothing else installed.** Their
-profiles are built into Beige, so skip to step 2.
+**Most printers need nothing else installed.** OrcaSlicer's printer profiles
+(Bambu Lab, Prusa, Creality, Elegoo, Qidi, Anycubic, Sovol, Voron and many more)
+are built into Beige, so skip to step 2.
 
-For another brand, or to bring your own tuned settings, you need an
-**Orca-based slicer**:
+Only if your printer isn't in the list, or you want to bring your own tuned
+settings, do you need an **Orca-based slicer**:
 
 - OrcaSlicer
 - Orca-Flashforge
@@ -17,7 +18,7 @@ For another brand, or to bring your own tuned settings, you need an
 Other slicers (PrusaSlicer, Cura) can't be imported. Install OrcaSlicer
 (free), add your printer there, and follow the steps below.
 
-## 1. Only for other brands or your own settings: set it up in your slicer
+## 1. Only if it isn't listed, or for your own settings: set it up in your slicer
 
 Open your Orca-based slicer and check your printer is set up there, the way you
 like it. If you've tuned settings (speeds, temperatures, your own filament),

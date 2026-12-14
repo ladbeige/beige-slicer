@@ -141,13 +141,35 @@ def find():
                     continue
                 if not data.get("printer_model") and not data.get("inherits"):
                     continue
-            out.append({"app": app, "app_label": APPS[app]["label"], "name": name, "mine": hit["mine"],
+            out.append({"app": app, "app_label": APPS[app]["label"], "name": name, "mine": hit["mine"], "vendor": hit["vendor"],
                         "untested": bool(APPS[app].get("untested"))})
     # Their own presets first, then other installed slicers, then the built-in list.
     # Within a printer the usual 0.4 nozzle comes first, so it's the one picked by default.
     return sorted(out, key=lambda m: (not m["mine"], m["app"] == "Beige", m["app_label"],
                                       re.sub(r"\s*[\d.]+ nozzle", "", m["name"].lower()),
                                       "0.4 nozzle" not in m["name"], m["name"].lower()))
+
+
+def _matches(cond, machine):
+    """The simple "this preset is for printers like..." rules (Prusa uses them):
+    terms joined by "and". Anything it doesn't understand counts as no."""
+    for term in str(cond).split(" and "):
+        notes = re.fullmatch(r"\s*printer_notes\s*=~\s*/(.*)/\s*", term)
+        nozzle = re.fullmatch(r"\s*nozzle_diameter\[0\]\s*==\s*([\d.]+)\s*", term)
+        if notes:
+            text = machine.get("printer_notes") or ""
+            text = "\n".join(text) if isinstance(text, list) else str(text)
+            try:
+                if not re.search(notes.group(1), text, re.S):
+                    return False
+            except re.error:
+                return False
+        elif nozzle:
+            if float(_first(machine.get("nozzle_diameter")) or 0) != float(nozzle.group(1)):
+                return False
+        else:
+            return False
+    return True
 
 
 def _compatible(app, machine, kind):
@@ -165,7 +187,8 @@ def _compatible(app, machine, kind):
         cp = flat.get("compatible_printers") or []
         if isinstance(cp, str):
             cp = [cp]
-        if cp and family & set(cp):
+        cond = flat.get("compatible_printers_condition")
+        if (cp and family & set(cp)) or (not cp and cond and _matches(cond, _flat(app, machine, vendor))):
             out.append((name, flat))
     return out
 
@@ -235,12 +258,18 @@ def build(app, machine, process=None, driver="moonraker", label=None):
                 best = (score, f["name"])
         if best:
             table[want] = best[1]
-        elif store.has(GENERIC[want]):
-            table[want] = GENERIC[want]
+        else:
+            # Else the shared one; OrcaSlicer's library names these "... @System".
+            shared = next((n for n in (GENERIC[want], GENERIC[want] + " @System") if store.has(n)), None)
+            if shared:
+                table[want] = shared
     if "PLA" not in table:
         raise ValueError("No PLA filament preset was found for this printer.")
     m = _flat(app, machine, vendor)
-    pts = [tuple(float(c) for c in p.split("x")) for p in (m.get("printable_area") or ["0x0", "220x220"])]
+    area = m.get("printable_area") or ["0x0", "220x220"]
+    if isinstance(area, str):   # some brands write it as one line of text
+        area = area.split(",")
+    pts = [tuple(float(c) for c in p.split("x")) for p in area if p.strip()]
     w = max(p[0] for p in pts) - min(p[0] for p in pts)
     d = max(p[1] for p in pts) - min(p[1] for p in pts)
     h = float(_first(m.get("printable_height")) or 250)

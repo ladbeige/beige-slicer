@@ -28,8 +28,8 @@ Made by [ladbeige on YouTube](https://www.youtube.com/@ladbeige). Free and open 
   the copies between them so they should finish at about the same time. One
   "beds clear" check, then the printers start. (Single-colour, single models.)
 - **Finds printers on your network** with one button.
-- **Add your printer.** Creality, Flashforge and Snapmaker profiles are built
-  in. For other brands, or your own settings, bring them from an Orca-based slicer. See
+- **Add your printer.** OrcaSlicer's printer profiles are built in, so most
+  printers need nothing else. Your own settings can come from an Orca-based slicer. See
   [How to add your printer](How%20to%20add%20your%20printer.md).
 
 ## Printers
@@ -39,7 +39,7 @@ Made by [ladbeige on YouTube](https://www.youtube.com/@ladbeige). Free and open 
 | Flashforge AD5X (with the IFS for multi-colour) | ✓ tested |
 | Creality K1C (stock firmware) | ✓ tested |
 | Snapmaker U1 | ✓ tested |
-| Other Creality, Flashforge and Snapmaker printers | profiles built in, nothing else to install (untested) |
+| Most other printers OrcaSlicer knows | profiles built in, nothing else to install (untested) |
 | Any printer in your own OrcaSlicer, Orca-Flashforge or Snapmaker Orca | add it yourself, settings and all (untested) |
 
 "Tested" means real prints on that model; not every newer feature has been tried
