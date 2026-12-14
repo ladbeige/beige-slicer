@@ -1,6 +1,6 @@
 # How to add your printer to Beige Slicer
 
-Beige Slicer comes with three printers it has been tested on (Flashforge AD5X,
+Beige Slicer comes with three printers it has printed on (Flashforge AD5X,
 Creality K1C, Snapmaker U1). You can add your own, and bring your settings with
 it, as long as you use an **Orca-based slicer**:
 
@@ -34,7 +34,16 @@ reads those saved presets straight from your PC. You don't need to export anythi
    | Klipper printers: Voron, Sovol, Elegoo, Qidi, Snapmaker, anything with Mainsail/Fluidd | **Klipper / Moonraker** (port 7125; Snapmaker U1 uses 80) |
    | Creality on stock firmware: K1, K1C, K1 Max, Ender-3 V3, Hi | **Creality stock firmware** |
    | Flashforge AD5X, Adventurer 5M / 5M Pro | **Flashforge** |
+   | OctoPrint | **OctoPrint (experimental)**: IP and API key |
+   | Prusa MK4, MK3.9, XL, MINI, CORE | **PrusaLink (experimental)**: IP, plus password or API key |
+   | Bambu Lab, in LAN mode | **Bambu Lab LAN mode (experimental)**: IP, serial, access code |
+   | Elegoo Centauri and other SDCP printers | **Elegoo SDCP (experimental)**: IP |
+   | Duet / RepRapFirmware | **Duet (experimental)**: IP, plus password if you set one |
    | Anything else (or you'd rather use a USB stick) | **No connection** (slice, then save the file) |
+
+   **Experimental** means it has only been run against a stand-in (fake) printer,
+   never a real one. Stay by the printer for the first send. Of the other three
+   connections, only the built-in AD5X, K1C and U1 have been tried.
 
 6. Give it a name and click **Add it**.
 7. Fill in the IP address (and anything else it asks for), then **Save and connect**.
@@ -47,7 +56,9 @@ reads those saved presets straight from your PC. You don't need to export anythi
   then generic ones) for PLA, PETG, TPU, ABS and ASA.
 - **From Beige, on top:** the goal you pick (Everyday, Fast, Strong, Pretty)
   sets layer height, walls and infill, and Beige keeps the top and bottom solid.
-  Everything else (speeds, temperatures, fans, retraction) stays as you had it.
+  Orca extras changes are applied too. Your speeds, temperatures, fans and
+  retraction are otherwise used, kept inside the printer's own limits, and your
+  **Before and after** choices can add to the start and end of the print.
 
 ## Good to know
 

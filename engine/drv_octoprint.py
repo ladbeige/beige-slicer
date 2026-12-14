@@ -90,7 +90,9 @@ class OctoPrint:
             data = f.read()
         fields = {"select": "true", "print": "true" if start else "false"}
         body, ctype = connect._multipart(fields, "file", filename, data)
-        self._req("POST", "/api/files/local", body, {"Content-Type": ctype}, timeout=120)
+        r = self._req("POST", "/api/files/local", body, {"Content-Type": ctype}, timeout=120)
+        if start and isinstance(r, dict) and r.get("effectivePrint") is False:
+            raise connect.PrinterError("Uploaded, but OctoPrint didn't start it. Is the printer connected to OctoPrint?")
         return {"ok": True, "message": "Sent. The printer is starting." if start else "Uploaded."}
 
     def control(self, action):
@@ -98,7 +100,9 @@ class OctoPrint:
             body = {"command": "cancel"}
         else:
             body = {"command": "pause", "action": "pause" if action == "pause" else "resume"}
-        self._req("POST", "/api/job", json.dumps(body).encode(), {"Content-Type": "application/json"}, allow=(409,))
+        r = self._req("POST", "/api/job", json.dumps(body).encode(), {"Content-Type": "application/json"}, allow=(409,))
+        if r is None:
+            raise connect.PrinterError(f"OctoPrint couldn't {action}: there's no print it can do that to.")
         return {"ok": True}
 
     def snapshot(self):

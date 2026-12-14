@@ -33,7 +33,7 @@ import timing  # noqa: E402
 import bedscan  # noqa: E402
 from paths import DATA  # noqa: E402
 
-VERSION = "1.2"
+VERSION = "1.3"
 
 PORT = 5185
 APP_DIR = ROOT / "app"
@@ -77,15 +77,48 @@ def tell_fleet_bot(pid, job):
     threading.Thread(target=post, daemon=True).start()
 
 
+CONFIG_LOCK = threading.RLock()  # a read during a write would look like "no settings" and get saved over them
+
+
 def load_config():
-    try:
-        return json.loads(CONFIG.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {"printer": "ad5x"}
+    with CONFIG_LOCK:
+        try:
+            return json.loads(CONFIG.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {"printer": "ad5x"}
 
 
 def save_config(cfg):
-    CONFIG.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+    with CONFIG_LOCK:
+        CONFIG.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+
+
+# One upload at a time per printer, and never a start on top of a running print.
+SENDING = set()
+SENDING_LOCK = threading.Lock()
+
+
+def send_to(pid, pdef, printer, path, filename, start=True, **kw):
+    with SENDING_LOCK:
+        if pid in SENDING:
+            raise connect.PrinterError("Already sending a file to this printer. Wait for it to finish.")
+        SENDING.add(pid)
+    try:
+        if start:
+            st = printer.status()
+            if str(st.get("state") or "").lower() in batch.BUSY:
+                raise connect.PrinterError("The printer's busy, so nothing was started. Try when it's free.")
+            # No filament station there: don't ask the printer to feed from one.
+            if (st.get("online") and not st.get("hasStation")
+                    and (pdef.get("slots", 1) < 2 or pdef["connection"]["driver"] == "bambu")):
+                kw.pop("slot", None)
+        result = printer.send(path, filename, start=start, **kw)
+        if start:
+            CLEARED.pop(pid, None)   # a new print: the bed isn't "cleared" any more
+        return result
+    finally:
+        with SENDING_LOCK:
+            SENDING.discard(pid)
 
 
 def nozzle_of(pid, cfg):
@@ -154,7 +187,7 @@ def check_tune(pid, printer):
 def maybe_relocate(pid, pdef, pc):
     """Called when a printer didn't answer. Returns True if it's being looked for."""
     driver = pdef["connection"]["driver"]
-    port = int(pc.get("port") or connect.driver_info(driver).get("port") or 0)
+    port = int(pc.get("port") or pdef["connection"].get("default_port") or connect.driver_info(driver).get("port") or 0)
     if not port or not pc.get("ip"):
         return False
     if pid in LOOKING:
@@ -181,11 +214,12 @@ def _relocate(pid, driver, pc):
             hit = [f for f in found if f.get("hostname") == pc.get("hostname")]
         else:
             hit = [f for f in found if f.get("printer") == pid and f["ip"] not in taken]
-        if len(hit) != 1 or hit[0]["ip"] == pc.get("ip"):
-            return
+        if len(hit) != 1 or hit[0]["ip"] == pc.get("ip") or hit[0]["ip"] in taken:
+            return   # (never take an address another saved printer already has)
         f = hit[0]
         cfg = load_config()
-        own = cfg.setdefault("printers", {}).setdefault(pid, {})
+        kept = {k: v for k, v in printer_cfg(cfg, pid).items() if k in CONN_KEYS or k == "hostname"}
+        own = cfg.setdefault("printers", {}).setdefault(pid, kept)
         own["ip"] = f["ip"]
         if f.get("port"):
             own["port"] = str(f["port"])
@@ -215,6 +249,13 @@ def current_printer():
     cfg = load_config()
     pid = default_pid(cfg)
     return pid, PRINTERS[pid], printer_cfg(cfg, pid)
+
+
+def chosen_printer(want=None):
+    """The printer the page says it's showing (another window may have switched), else the selected one."""
+    if want and want in PRINTERS:
+        return want, PRINTERS[want], printer_cfg(load_config(), want)
+    return current_printer()
 
 
 def configured_printers():
@@ -340,7 +381,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"error": "Open the app at http://127.0.0.1:%d" % PORT}, 403)
             return False
         origin = self.headers.get("Origin")
-        if origin and urlparse(origin).hostname not in ("127.0.0.1", "localhost"):
+        # Same address and port as this app: another program's page on localhost is "another site" too.
+        if origin and urlparse(origin).netloc != self.headers.get("Host"):
             self._json({"error": "Requests from other sites are blocked."}, 403)
             return False
         return True
@@ -448,7 +490,7 @@ class Handler(BaseHTTPRequestHandler):
                              "materials": list(v["slicer"]["filaments"].keys()),
                              "nozzles": slicer.nozzles(v), "tested": v.get("tested"),
                              "custom": bool(v.get("custom")), "from": v.get("from"),
-                             "driver": drv,
+                             "driver": drv, "experimental": bool(info.get("experimental")),
                              # What this printer can do, so the app hides options it can't use.
                              "caps": {"quick_bed": bool(so.get("quick_mesh")), "bed_skip": drv in ("flashforge", "bambu"),
                                       "flow": drv in ("flashforge", "bambu"),
@@ -467,13 +509,13 @@ class Handler(BaseHTTPRequestHandler):
                                    "hasCheckCode": bool(cfg.get("checkCode"))}})
 
     def _status(self):
-        pid, pdef, cfg = current_printer()
+        pid, pdef, cfg = chosen_printer((parse_qs(urlparse(self.path).query).get("printer") or [None])[0])
         try:
             printer = connect.connect(pdef, cfg)
             st = printer.status()
             if pdef["connection"]["driver"] == "moonraker":
                 check_tune(pid, printer)
-            if LAST_SENT.get("job") in JOBS:
+            if LAST_SENT.get("job") in JOBS and JOBS[LAST_SENT["job"]]["printer"] == pid:
                 st["sentJob"] = LAST_SENT
             return self._json(st)
         except connect.PrinterError as e:
@@ -496,6 +538,8 @@ class Handler(BaseHTTPRequestHandler):
                     check_tune(pid, printer)
                 row = {**row, **{k: st.get(k) for k in ("online", "state", "progress", "file", "nozzle", "bed")}}
                 # Finished or cancelled and nobody has said the bed is clear yet.
+                if str(st.get("state") or "").lower() in batch.BUSY:
+                    CLEARED.pop(pid, None)   # printing again, maybe the same file name
                 done = str(st.get("state") or "").lower() in DONE_STATES
                 row["needsClear"] = done and CLEARED.get(pid) != (st.get("file") or "")
                 return row
@@ -539,6 +583,7 @@ class Handler(BaseHTTPRequestHandler):
                 found = netscan.scan()
                 for f in found:
                     f["setup"] = setup.get(f["ip"])
+                    f["experimental"] = bool(connect.driver_info(f.get("driver")).get("experimental"))
                     f["label"] = PRINTERS[f["printer"]]["label"] if f.get("printer") in PRINTERS else None
                 return self._json({"printers": found})
             if p == "/api/batch/plan":
@@ -588,7 +633,7 @@ class Handler(BaseHTTPRequestHandler):
                     (cfg.get("printers") or {}).pop(pid, None)
                     if cfg.get("printer") == pid:
                         cfg["printer"] = default_pid(cfg)
-                        save_config(cfg)
+                    save_config(cfg)
                     return self._json({"ok": True})
                 return self._json({"error": "That isn't one of your added printers."}, 400)
             if p == "/api/bedscan":
@@ -605,6 +650,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def _config(self):
         body = self._json_body()
+        if body.get("printer") and body["printer"] not in PRINTERS:
+            raise ValueError("That printer isn't here any more. Reload the page.")
+        port = str(body.get("port") or "").strip()
+        if port and not (port.isdigit() and 0 < int(port) < 65536):
+            raise ValueError("The port is just a number, like 7125.")
         cfg = load_config()
         # Move an old single-printer config into the per-printer list first.
         cfg.setdefault("printers", {})
@@ -704,7 +754,7 @@ class Handler(BaseHTTPRequestHandler):
                         "start": settings.get("start") or {}, "est_print": st.get("time"),
                         "bed_temp": st.get("bed_temp"), "grams": st.get("grams"),
                         "goal": settings.get("goal"), "thumb": thumb}
-        return self._json({"job": job_id, "filename": JOBS[job_id]["filename"],
+        return self._json({"job": job_id, "filename": JOBS[job_id]["filename"], "printer": pid,
                            "stats": result["stats"], "notes": result["notes"]})
 
     def _import3mf(self):
@@ -764,6 +814,9 @@ class Handler(BaseHTTPRequestHandler):
             if err:
                 skipped.append({"printer": pid, "label": pdef["label"], "why": "can't reach it: " + err})
                 continue
+            if st and st.get("online") is False:
+                skipped.append({"printer": pid, "label": pdef["label"], "why": "can't reach it"})
+                continue
             if st and str(st.get("state", "")).lower() in batch.BUSY:
                 skipped.append({"printer": pid, "label": pdef["label"],
                                 "why": f"busy printing {st.get('file') or ''}".strip()})
@@ -785,10 +838,13 @@ class Handler(BaseHTTPRequestHandler):
             slot, heads = None, None
             if st and st.get("hasStation"):
                 slot = batch.pick_slot(st, material, None if want_slot is None else int(want_slot) + 1, base.get("batch_color"))
+                if not slot:
+                    skipped.append({"printer": pid, "label": pdef["label"], "why": "no filament loaded in any slot"})
+                    continue
             elif pdn.get("slots", 1) > 1:
                 h = int(want_slot) if want_slot is not None and 0 <= int(want_slot) < pdn["slots"] else 0
                 slot = {"tool": h, "slot": h + 1, "material": mat_key, "matched": want_slot is not None, "picked": True, "in_file": True}
-            if slot and pdn.get("slots", 1) > 1:
+            if slot and pdn.get("slots", 1) > 1 and int(slot["slot"]) <= pdn["slots"]:
                 # Same rule as a normal slice: the slot goes into the G-code (T0 = slot 1).
                 heads = [int(slot["slot"]) - 1]
                 slot = {**slot, "tool": heads[0]}
@@ -883,13 +939,15 @@ class Handler(BaseHTTPRequestHandler):
                 results.append({"job": job_id, "ok": False, "error": "That plate is gone. Plan again."})
                 continue
             pid = job["printer"]
-            pdef, pc = PRINTERS[pid], printer_cfg(cfg_all, pid)
             opts = job.get("start") or {}
             try:
+                if pid not in PRINTERS:
+                    raise ValueError("That printer was removed. Plan again.")
+                pdef, pc = PRINTERS[pid], printer_cfg(cfg_all, pid)
                 printer = connect.connect(pdef, pc)
                 try:
-                    r = printer.send(job["gcode"], job["filename"], start=True, slot=job.get("slot"),
-                                     level=opts.get("bed", "normal") == "normal", flow=False)
+                    r = send_to(pid, pdef, printer, job["gcode"], job["filename"], start=True, slot=job.get("slot"),
+                                level=opts.get("bed", "normal") == "normal", flow=False)
                 except connect.PrinterError as e:
                     raise connect.PrinterError(leftover_job_hint(printer, e))
                 tell_fleet_bot(pid, job)
@@ -906,15 +964,15 @@ class Handler(BaseHTTPRequestHandler):
         if not job:
             raise ValueError("That sliced file is gone. Slice again.")
         body = self._json_body()
-        pid, pdef, cfg = current_printer()
-        if job["printer"] != pid:
+        pid, pdef, cfg = chosen_printer(body.get("printer"))
+        if job["printer"] != pid or body.get("printer") not in (None, pid):
             raise ValueError("This file was sliced for a different printer. Slice again.")
         printer = connect.connect(pdef, cfg)
         start = body.get("start", True)
         try:
-            result = printer.send(job["gcode"], job["filename"], start=start,
-                                  slot=body.get("slots") or body.get("slot"), level=body.get("level", True),
-                                  flow=bool(body.get("flow")))
+            result = send_to(pid, pdef, printer, job["gcode"], job["filename"], start=start,
+                             slot=body.get("slots") or body.get("slot"), level=body.get("level", True),
+                             flow=bool(body.get("flow")))
         except connect.PrinterError as e:
             raise connect.PrinterError(leftover_job_hint(printer, e))
         if start and result.get("ok", True):
@@ -948,16 +1006,18 @@ class Handler(BaseHTTPRequestHandler):
 
     def _bedscan(self):
         body = self._json_body()
+        if body.get("action") == "cancel":
+            # Only ever the printer that's scanning, not whichever is selected now.
+            if SCAN[0] and SCAN[0].printer in PRINTERS:
+                SCAN[0].stop = True
+                _, pdef, cfg = chosen_printer(SCAN[0].printer)
+                try:
+                    connect.connect(pdef, cfg).control("cancel")
+                except connect.PrinterError:
+                    pass
+            return self._json({"ok": True})
         pid, pdef, cfg = current_printer()
         printer = connect.connect(pdef, cfg)
-        if body.get("action") == "cancel":
-            if SCAN[0]:
-                SCAN[0].stop = True
-            try:
-                printer.control("cancel")
-            except connect.PrinterError:
-                pass
-            return self._json({"ok": True})
         if SCAN[0] and SCAN[0].state in ("starting", "scanning"):
             raise ValueError("A bed scan is already running.")
         if pdef["connection"]["driver"] != "flashforge":
@@ -967,10 +1027,10 @@ class Handler(BaseHTTPRequestHandler):
             raise connect.PrinterError(leftover_job_hint(printer, "The printer's busy. Try when it's free."))
         lo, hi = (pdef.get("start_options") or {}).get("mesh_limits", [15, min(pdef["bed"][:2]) - 15])
         points = bedscan.grid(lo, hi)
-        bed = int(body.get("bed") or 50)
+        bed = max(0, min(100, int(body.get("bed") or 50)))
         path = bedscan.build_file(slicer, pdef, slicer.new_workdir(), points, bed)
         try:
-            printer.send(path, "beige-bed-scan.gcode", start=True, level=False)
+            send_to(pid, pdef, printer, path, "beige-bed-scan.gcode", start=True, level=False)
         except connect.PrinterError as e:
             raise connect.PrinterError(leftover_job_hint(printer, e))
         SCAN[0] = bedscan.Scan(cfg["ip"], points, lambda: connect.connect(pdef, cfg).status(), printer=pid).start()
@@ -1008,9 +1068,9 @@ class Handler(BaseHTTPRequestHandler):
         body = self._json_body()
         if body.get("action") not in ("pause", "resume", "cancel"):
             raise ValueError("Unknown action.")
-        pid, pdef, cfg = current_printer()
-        if body.get("printer") in PRINTERS:   # any set-up printer, not just the selected one
-            pid, pdef, cfg = body["printer"], PRINTERS[body["printer"]], printer_cfg(load_config(), body["printer"])
+        if body.get("printer") and body["printer"] not in PRINTERS:   # don't cancel some other printer instead
+            raise ValueError("That printer isn't here any more. Reload the page.")
+        pid, pdef, cfg = chosen_printer(body.get("printer"))   # any set-up printer, not just the selected one
         return self._json(connect.connect(pdef, cfg).control(body["action"]))
 
 

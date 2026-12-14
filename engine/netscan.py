@@ -166,4 +166,4 @@ def scan():
         for e in eg.result():
             found[e["ip"]] = {"ip": e["ip"], "name": e.get("name") or e.get("model") or "Elegoo printer",
                               "driver": "elegoo", "printer": None}
-    return sorted(found.values(), key=lambda r: tuple(int(x) for x in r["ip"].split(".")))
+    return sorted(found.values(), key=lambda r: tuple(int(x) if x.isdigit() else 0 for x in str(r["ip"]).split(".")))

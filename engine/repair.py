@@ -150,7 +150,8 @@ def from_3mf(data):
 def fix(stl_bytes, force=False):
     """Returns (stl_bytes, note). The note is None when nothing was done."""
     tris = read_stl(stl_bytes)
-    if not tris or len(tris) > MAX_TRIANGLES:
+    # NaN or infinite corners can't be welded: leave the file for the slicer to judge.
+    if not tris or len(tris) > MAX_TRIANGLES or not all(math.isfinite(c) for t in tris for c in t):
         return stl_bytes, None
     before = problems(tris)
     if not force and not before["open_edges"] and not before["non_manifold"]:

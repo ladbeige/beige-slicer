@@ -21,6 +21,7 @@ from array import array
 NS = "{http://schemas.microsoft.com/3dmanufacturing/core/2015/02}"
 PROD_PATH = "{http://schemas.microsoft.com/3dmanufacturing/production/2015/06}path"
 MAX_TRIANGLES = 3_000_000
+MAX_UNPACKED = 1 << 30   # bytes, all files in the zip together
 SIMPLIFY_OVER = 50_000   # triangles in one mesh
 SIMPLIFY_GRID = 0.05     # mm
 
@@ -48,6 +49,9 @@ class Reader:
     def __init__(self, data, simplify=False):
         self.simplify = simplify
         self.z = zipfile.ZipFile(io.BytesIO(data))
+        # A tiny file can unpack to many GB (a zip bomb) and take the PC down.
+        if sum(i.file_size for i in self.z.infolist()) > MAX_UNPACKED:
+            raise ValueError("This 3MF unpacks to over 1 GB, which is too big to open.")
         self.names = {n.lower(): n for n in self.z.namelist()}
         self.docs = {}
         self.triangles = 0
@@ -339,10 +343,14 @@ class TooDetailed(ValueError):
 
 def read_3mf(data):
     try:
-        return _read(Reader(data))
-    except TooDetailed:
-        # Only when the full detail won't fit: merge facets finer than 0.05 mm and try again.
-        return _read(Reader(data, simplify=True))
+        try:
+            return _read(Reader(data))
+        except TooDetailed:
+            # Only when the full detail won't fit: merge facets finer than 0.05 mm and try again.
+            return _read(Reader(data, simplify=True))
+    except (AttributeError, IndexError, TypeError):
+        # Parts of the file aren't where or what they should be.
+        raise ValueError("This 3MF is damaged or not laid out like a 3MF. Export it again.")
 
 
 def _read(r):
@@ -371,7 +379,8 @@ def _read(r):
                 ti = p.find("text_info")
                 if ti is not None and ti.get("text") and oid not in texts:
                     texts[oid] = ti.get("text")
-        plates = cfg.findall("plate")
+        # Empty plates don't count, so there's always something on "plate 1".
+        plates = [p for p in cfg.findall("plate") if p.find("model_instance") is not None]
         if plates:
             obj_plate = {}
             for n, plate in enumerate(plates, 1):
@@ -407,7 +416,7 @@ def _read(r):
         if comps is None:
             pos = r.mesh_positions(obj, m_item)
             parts.append({"name": names.get(oid) or obj.get("name") or f"Part {len(parts) + 1}",
-                          "tool": base_tool - 1, "positions": pos, "object": ob})
+                          "tool": max(base_tool - 1, 0), "positions": pos, "object": ob})
             continue
         for c in comps.iter(NS + "component"):
             cid = c.get("objectid")
@@ -421,7 +430,7 @@ def _read(r):
                 continue
             m = _mul(m_item, _matrix(c.get("transform")))
             pos = r.mesh_positions(cobj, m)
-            tool = part_tool.get((oid, cid), base_tool) - 1
+            tool = (part_tool.get((oid, cid)) or base_tool) - 1   # 0 = the object's own
             parts.append({"name": names.get((oid, cid)) or names.get(oid) or f"Part {len(parts) + 1}",
                           "tool": max(tool, 0), "positions": pos, "object": ob})
 

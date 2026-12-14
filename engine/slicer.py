@@ -687,6 +687,11 @@ def slice_parts(printer, parts, settings, materials, workdir, project=None, scal
         if mm:
             process[f"{side}_shell_layers"] = str(max(3, math.ceil(float(mm) / lh - 0.01)))
             process[f"{side}_shell_thickness"] = _str(mm)
+    # Tree supports refuse to slice when the tip is thinner than the support line
+    # (the U1's 0.8 nozzle profile leaves the tip at Orca's 0.8, the line is 0.82).
+    width = _num(process.get("support_line_width"))
+    if width and width > (_num(process.get("tree_support_tip_diameter")) or 0.8):
+        process["tree_support_tip_diameter"] = _fmt(width)
     process["compatible_printers"] = [s["machine"]]
     process["name"] = s["process"]
 
@@ -840,6 +845,15 @@ def slice_parts(printer, parts, settings, materials, workdir, project=None, scal
         errors = [l.split("]", 3)[-1].strip() for l in log.splitlines()
                   if "[error]" in l and "exclude triangles" not in l and "parent path" not in l]
         plain = [l.strip() for l in log.splitlines() if l.strip() and not l.startswith("[")]
+        # The usual failures in plain words: Orca's own point at its settings and command line.
+        for sign, say in (
+                ("temperatures are incompatible", "These materials print at temperatures too far apart to share one print. "
+                                                  "Pick the same kind of filament for every colour."),
+                ("fully inside the print volume", "This doesn't fit on the printer's bed. Make it smaller, or print fewer parts at once."),
+                ("Loading of a model file failed", "The slicer couldn't read this model. The file may be damaged, empty or completely flat."),
+                ("The print is empty", "Nothing would print: the model is too small or too thin for this nozzle.")):
+            if sign in log:
+                raise RuntimeError(say)
         raise RuntimeError("The slicer could not slice this model. " + (" ".join((errors or plain)[-3:]) or f"Exit code {proc.returncode}."))
     gcode = work / "print.gcode"
     shutil.move(str(gcodes[0]), gcode)

@@ -4,9 +4,10 @@ Beige Slicer bundles these, each under its own licence:
 
 | What | Where | Licence |
 |---|---|---|
-| [three.js](https://threejs.org) r160 and its addons (OrbitControls, STLLoader, FontLoader, TextGeometry, BufferGeometryUtils) | `app/lib/` | MIT, Copyright 2010-2023 Three.js Authors |
-| [Archivo](https://github.com/Omnibus-Type/Archivo) | `app/fonts/archivo-*` | SIL Open Font License 1.1 |
-| [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | `app/fonts/jetbrains-mono-*` | SIL Open Font License 1.1 |
+| [three.js](https://threejs.org) r160 and its addons (OrbitControls, STLLoader, FontLoader, TextGeometry, BufferGeometryUtils) | `app/lib/` | MIT, Copyright 2010-2023 Three.js Authors, see `app/lib/LICENSE.txt` |
+| Helvetiker Bold (the letters the sample models use, from three.js) | inside `app/index.html` | MgOpen font licence, see `app/lib/HELVETIKER-LICENSE.txt` |
+| [Archivo](https://github.com/Omnibus-Type/Archivo) | `app/fonts/archivo-*` | SIL Open Font License 1.1, see `app/fonts/OFL-Archivo.txt` |
+| [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | `app/fonts/jetbrains-mono-*` | SIL Open Font License 1.1, see `app/fonts/OFL-JetBrainsMono.txt` |
 
 Beige Slicer's slicing engine is OrcaSlicer, used unchanged:
 

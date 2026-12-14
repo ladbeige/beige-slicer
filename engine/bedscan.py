@@ -139,7 +139,10 @@ class Scan:
                         break
                     if time.time() - last_check > 5:
                         last_check = time.time()
-                        st = self.get_status() or {}
+                        try:
+                            st = self.get_status() or {}
+                        except Exception:   # one missed answer must not leave the scan "running" for good
+                            st = {}
                         busy = st.get("state") not in ("ready", "completed", "cancel", "standby", "complete", "cancelled")
                         if not busy and time.time() - self.started > 60:
                             self.state = "stopped" if moved else "didnt_start"

@@ -2,26 +2,31 @@
 
 A simple slicer for people who just want to print. Drop in a model, pick what
 it's for (Everyday, Fast, Strong, Pretty) and press Print. Beige has
-OrcaSlicer's engine built in, with settings that are already tested on real
-printers, and sends the print over Wi-Fi.
+OrcaSlicer's engine built in, with the printer makers' profiles and a few fixes
+found by printing on real printers, and sends the print over Wi-Fi.
 
 Made by [ladbeige on YouTube](https://www.youtube.com/@ladbeige). Free and open source (GPL-3.0).
 
 ## What it does
 
+- **Guided mode**: one step at a time, ending on a summary of what it's about to
+  slice. Switch to **Open** to see everything on one page.
+- **Sets of parts**: open a 3MF, say how many of each part you want, and Beige
+  lays them out over as many plates as it takes. It can split them between
+  your printers.
 - **Checks your model first**: overhangs, thin bits, holes, whether it needs
   supports. One-click fixes.
 - **Goals, not 300 settings**: Everyday, Fast, Strong or Pretty set layer
   height, walls and infill for you. Works with 0.4, 0.6 and 0.8 nozzles.
-- **Sends over Wi-Fi** and starts the print, with a live view of the layers,
-  or the printer's camera (live video on the K1C).
+- **Sends over Wi-Fi** and starts the print, with a preview of the layers and a
+  view of the printer's camera (live video on the K1C).
 - **All your printers at a glance**: one pill each at the top with live status.
   Click one to print on it; pause, resume or cancel any of them from one list.
 - **Learns your printer**: every print records how long it really took, so the
   time estimates get closer the more you print.
 - **Batch printing**: want 40 of something? Tick your printers and Beige splits
-  the copies between them so they all finish about the same time. One
-  "beds clear" check, then every printer starts.
+  the copies between them so they should finish at about the same time. One
+  "beds clear" check, then the printers start. (Single-colour, single models.)
 - **Finds printers on your network** with one button.
 - **Bring your own printer** from any Orca-based slicer, settings and all. See
   [How to add your printer](How%20to%20add%20your%20printer.md).
@@ -35,8 +40,17 @@ Made by [ladbeige on YouTube](https://www.youtube.com/@ladbeige). Free and open 
 | Snapmaker U1 | ✓ tested |
 | Any printer in your own OrcaSlicer, Orca-Flashforge or Snapmaker Orca | add it yourself, settings and all (untested) |
 
-Klipper/Moonraker printers, Creality stock firmware and Flashforge's network
-protocol are all supported for sending. Others can slice and save the file.
+"Tested" means real prints on that model; not every newer feature has been tried
+on real hardware.
+
+Sending over Wi-Fi:
+
+- **Klipper / Moonraker, Creality stock firmware, Flashforge**. Of these, only
+  the three printers above have been tried.
+- **Experimental: OctoPrint, PrusaLink, Bambu Lab (LAN mode), Elegoo SDCP,
+  Duet / RepRapFirmware.** They've only been run against stand-in (fake)
+  printers, never a real one. Watch your first print, and please say how it went.
+- Anything else can slice and save the file.
 
 ## Install
 
@@ -49,7 +63,10 @@ isn't touched.
 [Releases](https://github.com/ladbeige/beige-slicer/releases) and run it. It
 installs for your user only (no admin prompt), adds Beige Slicer to the Start
 menu, and updates in place when you run a newer one. Uninstalling keeps your
-settings. (`winget install beigeslicer` is on the way.)
+settings.
+
+The installer isn't code-signed, so Windows SmartScreen will warn you the first
+time: click **More info**, then **Run anyway**.
 
 **Run from the source code** instead:
 

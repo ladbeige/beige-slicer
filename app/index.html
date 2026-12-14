@@ -77,7 +77,7 @@ svg.ico { width: 1em; height: 1em; vertical-align: -0.14em; flex: none; }
 .fleetpills { display: flex; flex-wrap: wrap; justify-content: flex-end; overflow: visible; }
 .fleetpills .pill { flex: none; white-space: nowrap; border: 2px solid var(--ink); margin: 0 0 -2px -2px; }
 @media (max-width: 1400px) {
-  /* Narrower windows: printers get their own row under v1.2 and Watch. */
+  /* Narrower windows: printers get their own row under v1.3 and Watch. */
   .pills { flex-wrap: wrap; justify-content: flex-end; max-width: min(560px, calc(100% - 250px)); }
   .fleetpills { flex-basis: 100%; max-width: 100%; justify-content: flex-start; margin-top: -2px; }
 }
@@ -441,7 +441,7 @@ setTimeout(() => { const b = document.getElementById('boot'); if (!b) return;
   <div class="view" id="view">
     <div class="topbar">
       <div class="brand"><svg viewBox="0 0 34 34" aria-hidden="true"><rect x="3" y="24" width="28" height="6" fill="currentColor"/><rect x="6" y="16" width="22" height="6" fill="currentColor"/><rect x="10" y="8" width="14" height="6" fill="#e2531b"/></svg><div class="word">Beige<br>Slicer<small>for AD5X, K1C, U1 and more<span class="by">made by <a href="https://www.youtube.com/@ladbeige" id="madeby" title="@ladbeige on YouTube">@ladbeige</a></span></small></div></div>
-      <span class="pills"><button class="pill" id="aboutbtn" title="About, what's new and settings">v1.2</button><button class="pill" id="watchbtn" title="Watch the printer">Watch</button>
+      <span class="pills"><button class="pill" id="aboutbtn" title="About, what's new and settings">v1.3</button><button class="pill" id="watchbtn" title="Watch the printer">Watch</button>
       <span class="fleetpills" id="fleetpills"><button class="pill cur" id="conn" title="Printer settings"><span class="dot" id="conndot"></span><b id="connname">Printer</b><span class="sep"> · </span><span id="connstate">checking</span></button></span></span>
     </div>
     <div class="empty" id="empty"><img src="me/printer.jpg" alt="" onerror="this.remove()"><b>Drop a model anywhere</b><span>STL or 3MF. Or grab one of mine on the right.</span></div>
@@ -563,9 +563,24 @@ setTimeout(() => { const b = document.getElementById('boot'); if (!b) return;
 </dialog>
 
 <dialog id="adlg">
-  <h3 style="margin-top:0">Beige Slicer <span class="ver" id="aver">1.2</span></h3>
+  <h3 style="margin-top:0">Beige Slicer <span class="ver" id="aver">1.3</span></h3>
   <p>Made by <a href="https://www.youtube.com/@ladbeige" id="madeby2">@ladbeige on YouTube</a> for my printers, and yours. Free and open source (GPL-3.0).</p>
-  <div class="optlabel">What's new in 1.2</div>
+  <div class="optlabel">What's new in 1.3</div>
+  <ul>
+    <li>Guided mode: one step at a time, with a summary before it slices. Hit Open for everything on one page like before.</li>
+    <li>3MF kits: say how many of each part you want and Beige lays them out over as many plates as it takes.</li>
+    <li>Split a set between printers, and "Even it out" so they finish about together.</li>
+    <li>The Project box keeps track of what's sent, printing and done.</li>
+    <li>Painted 3MFs print from the slots you pick (first plate only).</li>
+    <li>Orca extras: change a goal's numbers if you like.</li>
+    <li>Bed map: parts get kept off the high and low spots.</li>
+    <li>More printer connections: OctoPrint, PrusaLink, Bambu LAN, Elegoo SDCP and Duet. All experimental, none tried on a real printer yet.</li>
+    <li>If your router gives a printer a new address, Beige goes looking for it.</li>
+    <li>Live K1C / K1 camera in Watch.</li>
+    <li>A status pill for every printer up top, and "All good, bed's clear" when you've taken a print off.</li>
+    <li>OrcaSlicer's engine is built in now, with a Windows installer. Nothing else to install.</li>
+  </ul>
+  <div class="optlabel">In 1.2</div>
   <ul>
     <li>Three tested printers: Flashforge AD5X, Creality K1C and Snapmaker U1.</li>
     <li>Add your own printer from any Orca-based slicer, settings and all.</li>
@@ -2186,7 +2201,7 @@ function renderRecap() {
     const cur = net.info?.printers?.find(p => p.id === net.info?.printer);
     const unset = net.server && !net.configured && cur?.driver !== 'none';
     const label = !net.server ? `${printerName()} · no app` : unset ? `${printerName()} · not set up` : cur?.driver === 'none' ? `${printerName()} · saves the file only` : `${printerName()} · ${words}`;
-    const v = el('span', {}, el('span', { class: 'dot ' + (net.server && !unset ? dc : '') }), label);
+    const v = el('span', {}, el('span', { class: 'dot ' + (net.server && !unset ? dc : '') }), label + expMark(net.info?.printer));
     if (many.length >= 2 && wz.pickPrinter) v.append(el('span', { class: 'prow' }, ...many.map(p =>
       el('button', { class: 'pill' + (p.id === net.info?.printer ? ' cur' : ''), onclick: async () => { wz.pickPrinter = false; await switchPrinter(p.id); renderRecap(); } }, shortName(p.label)))));
     rows.push(el('dt', {}, 'Printer'), el('dd', {}, v), el('button', { class: 'linkbtn', onclick: () => {
@@ -2520,11 +2535,18 @@ async function loadFile(fileOrList) {
       if (state.project || state.kit) rememberFiles(files);
       return;
     }
-    if (files.length === 1) { loadGeometry(loader.parse(await files[0].arrayBuffer()), files[0].name); rememberFiles(files); return; }
+    // An STL with no triangles (or nonsense numbers) parses fine but breaks the view.
+    const readSTL = async f => {
+      const g = loader.parse(await f.arrayBuffer());
+      const p = g.attributes.position?.array;
+      if (!p || p.length < 9 || !p.every(Number.isFinite)) throw new Error(`${f.name} has no usable triangles`);
+      return g;
+    };
+    if (files.length === 1) { loadGeometry(await readSTL(files[0]), files[0].name); rememberFiles(files); return; }
     if (files.length > 4) { showMsg(`That's ${files.length} files. Use up to 4 (one per colour).`); return; }
     // Several STLs exported from one design: keep their positions, one colour each.
     const geoms = [];
-    for (const f of files) geoms.push(posOnly(loader.parse(await f.arrayBuffer())));
+    for (const f of files) geoms.push(posOnly(await readSTL(f)));
     const faceTool = new Uint8Array(geoms.reduce((n, g) => n + g.attributes.position.count / 3, 0));
     let at = 0;
     geoms.forEach((g, i) => { const n = g.attributes.position.count / 3; faceTool.fill(i, at, at + n); at += n; });
@@ -3109,7 +3131,7 @@ function renderSplit(kit) {
     const m = p.id === cur ? kit.colors.map(c => c.slot) : kit.maps?.[p.id];
     const dots = !one && kit.colors.length > 1 ? el('small', {}, ' ', m ? m.map(sl => `slot ${sl + 1}`).join(' + ') : 'colours: pick on show') : '';
     return el('div', { class: 'splitrow' + (p.id === cur ? ' cur' : '') },
-      el('label', {}, tick, ' ', shortName(p.label), one ? el('small', {}, ' one colour') : dots),
+      el('label', {}, tick, ' ', shortName(p.label), expMark(p.id) ? el('small', {}, ' experimental') : '', one ? el('small', {}, ' one colour') : dots),
       num, el('span', { class: 'dims' }, est ? '~' + fmtTime(est) : ''),
       p.id === cur ? el('span', { class: 'dims' }, 'shown') : el('button', { class: 'linkbtn', onclick: () => switchPrinter(p.id) }, 'show'));
   });
@@ -3360,10 +3382,12 @@ async function api(path, opts = {}) {
 const postJSON = (path, body) => api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
 const b64 = str => btoa(String.fromCharCode(...new TextEncoder().encode(str)));
 
+// " · experimental" for a printer whose connection has only met a stand-in, never the real thing.
+const expMark = pid => net.info?.printers?.find(p => p.id === pid)?.experimental ? ' · experimental' : '';
 function setConn(dot, text, full) {
   document.getElementById('conndot').className = 'dot ' + dot;
   document.getElementById('connstate').textContent = text;
-  document.getElementById('conn').title = `Printer settings · ${full || text}`;
+  document.getElementById('conn').title = `Printer settings · ${full || text}${expMark(net.info?.printer)}`;
 }
 
 const shortName = label => label.replace(/^(Flashforge|Creality|Snapmaker|Bambu Lab|Prusa|Elegoo|Anycubic|Qidi|Sovol) /i, '');
@@ -3399,7 +3423,7 @@ function renderPills(rows) {
   const kids = rows.map(r => {
     if (r.printer === cur) return D('conn');
     const [dot, words] = pillState(r);
-    return el('button', { class: 'pill', title: `${r.label}: ${words} · click to switch`, onclick: () => switchPrinter(r.printer) },
+    return el('button', { class: 'pill', title: `${r.label}${expMark(r.printer)}: ${words} · click to switch`, onclick: () => switchPrinter(r.printer) },
       el('span', { class: 'dot ' + dot }), el('b', {}, shortName(r.label)), el('span', { class: 'sep' }, ' · '), words);
   });
   if (!rows.some(r => r.printer === cur)) kids.unshift(D('conn'));
@@ -3461,8 +3485,11 @@ async function refreshStatus() {
   if (!net.server) return;
   if (fileOnly()) { net.live = false; net.status = null; showMySpools(); setConn('off', 'file only', 'Saves the file only, copy it over yourself'); showConnectFirst(); render(); return; }
   if (!net.configured) { net.live = false; net.status = null; showMySpools(); setConn('off', 'not set up', 'not set up, tap to connect'); showConnectFirst(); render(); return; }
-  try { net.status = await api('/api/status'); } catch (e) { net.status = { online: false, error: e.message, looking: !!e.data?.looking }; }
-  const st = net.status;
+  const asked = net.info?.printer;
+  let got;
+  try { got = await api('/api/status?printer=' + encodeURIComponent(asked || '')); } catch (e) { got = { online: false, error: e.message, looking: !!e.data?.looking }; }
+  if (asked !== net.info?.printer) return;   // switched while waiting: those spools belong to the other printer
+  const st = net.status = got;
   if (!st.online) { net.live = false; showMySpools(); { const w = offWords(st); setConn('off', w === 'offline' ? 'can\'t reach it' : w, w === 'offline' ? 'can\'t reach the printer' : w); } render(); return; }
   if (st.slots && st.slots.length) {
     const live = st.slots.map(s => ({ slotId: s.slot, mat: normMat(s.material), label: s.material || '—', name: '', color: s.loaded ? s.color : 'transparent', loaded: s.loaded }));
@@ -3613,7 +3640,9 @@ async function sliceNow(s) {
     headers['X-Parts'] = b64(JSON.stringify(parts.map(x => ({ bytes: x.buf.byteLength, tool: x.tool }))));
     body = new Blob(parts.map(x => x.buf));
   } else body = toSTL(current.g);
-  let j = await api('/api/slice?name=' + encodeURIComponent(state.name || 'model.stl'), { method: 'POST', headers, body });
+  // Slice for the printer this window shows, even if another window picked a different one.
+  const sliceUrl = '/api/slice?printer=' + encodeURIComponent(net.info?.printer || '') + '&name=' + encodeURIComponent(state.name || 'model.stl');
+  let j = await api(sliceUrl, { method: 'POST', headers, body });
   const plateOf = () => { const counts = shownPlateCounts(); return counts ? { kit: state.kit, counts, pid: net.info?.printer } : null; };
   j.kitPlate = plateOf();
   if (isMulti()) {
@@ -3625,7 +3654,7 @@ async function sliceNow(s) {
       D('dlgcode').textContent = JSON.stringify(s2, null, 2);
       headers['X-Settings'] = b64(JSON.stringify(s2));
       if (!state.project) body = isMulti() ? new Blob(toSTLParts(current.g).map(x => x.buf)) : body;
-      j = await api('/api/slice?name=' + encodeURIComponent(state.name || 'model.stl'), { method: 'POST', headers, body });
+      j = await api(sliceUrl, { method: 'POST', headers, body });
       j.kitPlate = plateOf();
       state.usedTools = j.stats.colors_used;
       Object.assign(s, s2);
@@ -3671,7 +3700,7 @@ function showAllPlates(done) {
     btn.disabled = true; btn.textContent = 'Saving…';
     job = d.job;
     try {
-      await postJSON(`/api/job/${d.job.job}/send`, { start: false, level: bedMode() === 'normal', flow: flowOn(), slots: slotMapping() });
+      await postJSON(`/api/job/${d.job.job}/send`, { printer: net.info?.printer, start: false, level: bedMode() === 'normal', flow: flowOn(), slots: slotMapping() });
       btn.textContent = 'Saved ✓'; d.saved = true;
       projectSent(d.job);
     } catch (e) { btn.disabled = false; btn.textContent = 'Save to printer'; D('dlgmsg').textContent = `Plate ${d.k + 1}: ${e.message}`; D('dlgmsg').hidden = false; throw e; }
@@ -3704,7 +3733,7 @@ function showAllPlates(done) {
 // Everything that changes the G-code (so a finished slice can be reused): the model as placed,
 // the colours and slots, and every setting.
 function fullKey() {
-  return JSON.stringify([state.name, state.rot, state.turn, state.scale, state.plateIdx, state.layout?.[state.plateIdx], settings(),
+  return JSON.stringify([net.info?.printer, state.name, state.rot, state.turn, state.scale, state.plateIdx, state.layout?.[state.plateIdx], settings(),
     state.geomVer, state.origin, state.oneColour, (state.colors || []).map(c => [c.tool, c.slot, c.color])]);
 }
 var pre = { key: null, run: null, timer: 0, err: '', again: false };
@@ -3843,7 +3872,7 @@ async function sendJob(s, start = true) {
   if (!start) {
     dlgShow({ title: 'Saving to the printer…', note: 'Uploading over Wi-Fi. Nothing starts.', buttons: [], busy: true });
     try {
-      await postJSON(`/api/job/${job.job}/send`, { start: false, level: bedMode() === 'normal', flow: flowOn(), slots });
+      await postJSON(`/api/job/${job.job}/send`, { printer: net.info?.printer, start: false, level: bedMode() === 'normal', flow: flowOn(), slots });
       projectSent(job);
       dlgShow({ title: 'Saved on the printer', pairs: [['File', job.filename]],
         note: caps()?.station !== false
@@ -3856,10 +3885,14 @@ async function sendJob(s, start = true) {
     }
     return;
   }
+  // The last print finished or stopped and nobody has said it's off the bed.
+  const row = net.fleet?.find(r => r.printer === net.info?.printer);
+  if (['completed', 'complete', 'finished', 'cancel', 'cancelled', 'stopped'].includes(net.status?.state) && row?.needsClear !== false
+      && !confirm(`Is the ${printerName()} bed clear? The last print may still be on it.`)) return;
   dlgShow({ title: 'Sending to the printer…', note: bedMode() === 'normal' ? 'Uploading over Wi-Fi. The printer checks the bed, then starts.' : 'Uploading over Wi-Fi, then it starts.', buttons: [], busy: true });
   try {
     const r = await postJSON(`/api/job/${job.job}/send`, {
-      start: true, level: bedMode() === 'normal', flow: flowOn(),
+      printer: net.info?.printer, start: true, level: bedMode() === 'normal', flow: flowOn(),
       slots,
     });
     state.sentJob = { job: job.job, filename: job.filename };
@@ -4075,7 +4108,7 @@ function fillPrinterForm() {
   if (p.custom && p.from) notes.unshift(`Added from ${p.from.app}: ${p.from.machine}, with ${p.from.process}. Beige's goals (layer height, walls, infill) go on top of these settings.`);
   if (p.tested && !p.problems?.length) notes.unshift(`Tested on a real ${p.label} (${p.tested.date}${p.tested.firmware ? ', firmware ' + p.tested.firmware : ''}). ${p.tested.note || ''}`);
   D('pnote').textContent = notes.join(' '); D('pnote').hidden = !notes.length;
-  D('phelp').textContent = p.help || '';
+  D('phelp').textContent = (p.experimental ? 'Experimental connection: only tried against a stand-in, never a real printer. Watch the first send. ' : '') + (p.help || '');
   D('psave').disabled = !p.ready;
   const cur = String(p.connection?.nozzle || (p.id === info.printer ? info.nozzle : '') || '0.4');
   D('pnozzle').replaceChildren(...(p.nozzles || ['0.4']).map(n => {
@@ -4114,7 +4147,7 @@ async function refreshFleet() {
     const doneWord = r.needsClear;
     const kids = [el('button', { class: 'fleethead', type: 'button', 'data-id': r.printer, 'aria-pressed': String(D('pmodel').value === r.printer),
       title: `Settings for ${r.label}`, onclick: () => { D('pmodel').value = r.printer; fillPrinterForm(); } },
-      el('b', {}, r.label), el('span', {}, el('span', { class: 'dot ' + dot }), words))];
+      el('b', {}, r.label), el('span', {}, el('span', { class: 'dot ' + dot }), words + expMark(r.printer)))];
     if (doneWord) {
       if (r.file) kids.push(el('div', { class: 'note', style: 'margin:0' }, r.file));
       kids.push(el('div', { class: 'row', style: 'justify-content:flex-start;margin:6px 0 0' },
@@ -4155,7 +4188,7 @@ function openPrinter() {
   D('pform').hidden = false; D('psave').hidden = false;
   const info = net.info, c = info.connection;
   D('pmodel').replaceChildren(...info.printers.map(p => {
-    const o = el('option', { value: p.id }, p.label + (!p.ready ? ' (coming later)' : p.tested ? ' ✓ tested' : p.custom ? ' (yours, untested)' : ''));
+    const o = el('option', { value: p.id }, p.label + (!p.ready ? ' (coming later)' : p.tested ? ' ✓ tested' : p.custom ? ' (yours, untested)' : '') + (p.experimental ? ' · experimental' : ''));
     if (p.id === info.printer) o.selected = true;
     return o;
   }));
@@ -4262,7 +4295,7 @@ function openBatch(fresh) {
   const ps = net.info.printers.filter(batchReady);
   D('batprinters').replaceChildren(...ps.map(p => el('label', { style: 'display:flex;gap:8px;align-items:center;font-weight:500' },
     el('input', { type: 'checkbox', value: p.id, checked: true, style: 'width:auto' }),
-    `${p.label} · ${p.connection?.nozzle || '0.4'} mm${p.driver === 'none' ? ' · saves the file only' : ''}`)));
+    `${p.label} · ${p.connection?.nozzle || '0.4'} mm${p.driver === 'none' ? ' · saves the file only' : ''}${expMark(p.id)}`)));
   const missing = net.info.printers.filter(p => p.ready && !batchReady(p)).map(p => p.label);
   D('batnote').textContent = `Uses your current settings: ${GOALS[state.goal].label}, ${SLOTS[state.slot].mat}. Each printer gets its own nozzle and profile, and the copies are split so they all finish about the same time.` +
     (missing.length ? ` Not set up yet: ${missing.join(', ')} (add the IP in the printer button to include them).` : '');
@@ -4389,7 +4422,7 @@ D('pscan').onclick = async () => {
     } else {
       D('pscanned').replaceChildren(...printers.map(f => el('div', { class: 'row', style: 'justify-content:space-between;gap:8px;border-top:2px solid var(--ink);padding:8px 0;margin:0' },
         el('div', {}, el('div', { style: 'font-weight:900' }, f.name), el('div', { class: 'note', style: 'margin:0' },
-          f.ip + (f.setup ? ' · set up as ' + (net.info.printers.find(p => p.id === f.setup)?.label || f.setup) : f.label ? ' · works with Beige (' + f.label + ')' : ' · add it with Add my printer'))),
+          f.ip + (f.setup ? ' · set up as ' + (net.info.printers.find(p => p.id === f.setup)?.label || f.setup) : f.label ? ' · works with Beige (' + f.label + ')' : ' · add it with Add my printer') + (f.experimental ? ' · experimental' : ''))),
         f.setup ? el('span', { class: 'note', style: 'margin:0' }, '\u2713') : el('button', { class: 'btn', type: 'button', onclick: () => useFound(f) }, 'Use this'))));
     }
   } catch (e) { pmsg(e.message); }

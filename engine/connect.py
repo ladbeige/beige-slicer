@@ -28,11 +28,14 @@ def _post_json(url, body, timeout=TIMEOUT):
                                  headers={"Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
-            return json.loads(r.read().decode("utf-8", "replace"))
-    except (urllib.error.URLError, socket.timeout, ConnectionError) as e:
+            out = json.loads(r.read().decode("utf-8", "replace"))
+    except (OSError, http.client.HTTPException) as e:
         raise PrinterError(f"Can't reach the printer at {url.split('/')[2]}. Is it on and on the same Wi-Fi? ({e})")
     except ValueError:
         raise PrinterError("The printer answered with something that isn't JSON.")
+    if not isinstance(out, dict):
+        raise PrinterError("The printer answered with something unexpected.")
+    return out
 
 
 def _multipart(fields, file_field, filename, data):
@@ -65,9 +68,12 @@ def _raw_post(host, port, path, body, headers, timeout=120):
     finally:
         conn.close()
     try:
-        return json.loads(text)
+        out = json.loads(text)
     except ValueError:
         raise PrinterError("The printer answered the upload with something that isn't JSON.")
+    if not isinstance(out, dict):
+        raise PrinterError("The printer answered the upload with something unexpected.")
+    return out
 
 
 # ---------------------------------------------------------------- Flashforge
@@ -402,9 +408,17 @@ class Moonraker:
                                      headers={"Content-Type": ctype})
         try:
             with urllib.request.urlopen(req, timeout=120) as r:
-                r.read()
+                reply = r.read()
         except Exception as e:
             raise PrinterError(f"Upload failed ({e}).")
+        try:
+            d = json.loads(reply)
+            d = d.get("result", d)
+            refused = start and d.get("print_started") is False and not d.get("print_queued")
+        except (ValueError, AttributeError):
+            refused = False
+        if refused:
+            raise PrinterError("The file was uploaded but the printer didn't start it. Check its screen.")
         return {"ok": True, "message": "Sent. The printer is starting." if start else "Uploaded."}
 
     def control(self, action):
@@ -493,6 +507,8 @@ class CrealityK1:
         try:
             _ws_send(s, json.dumps(cmd, separators=(",", ":")))
             return _ws_messages(s, buf, seconds)
+        except OSError as e:
+            raise PrinterError(f"Lost the printer at {self.ip} ({e}).")
         finally:
             s.close()
 
@@ -586,22 +602,22 @@ DRIVER_INFO = {
                    "help": "IP, serial number (Settings, About) and check code (network screen)."},
     "none": {"label": "No connection: slice and save the file only", "fields": [],
              "labels": {}, "placeholders": {}, "help": "Slices to a file you copy over yourself."},
-    "octoprint": {"label": "OctoPrint", "fields": ["ip", "port", "checkCode"],
+    "octoprint": {"label": "OctoPrint (experimental)", "experimental": True, "fields": ["ip", "port", "checkCode"],
                   "labels": {"checkCode": "API key"}, "placeholders": {"checkCode": "From OctoPrint, Settings, API"},
                   "port": 80, "default_port": 80, "module": "drv_octoprint", "cls": "OctoPrint",
                   "help": "The IP address of the OctoPrint box and an API key (OctoPrint settings, Application Keys)."},
-    "prusalink": {"label": "PrusaLink (Prusa MK4, MK3.9, XL, MINI, CORE)", "fields": ["ip", "user", "checkCode"],
+    "prusalink": {"label": "PrusaLink, experimental (Prusa MK4, MK3.9, XL, MINI, CORE)", "experimental": True, "fields": ["ip", "user", "checkCode"],
                   "labels": {"user": "User name (blank = API key)", "checkCode": "Password or API key"},
                   "placeholders": {"user": "maker"}, "port": 80, "module": "drv_prusalink", "cls": "PrusaLink",
                   "help": "The printer's IP address, plus the user name and password (or API key) from the printer's network settings."},
-    "bambu": {"label": "Bambu Lab (LAN mode)", "fields": ["ip", "serial", "checkCode"],
+    "bambu": {"label": "Bambu Lab LAN mode (experimental)", "experimental": True, "fields": ["ip", "serial", "checkCode"],
               "labels": {"checkCode": "Access code"}, "placeholders": {"serial": "Printer's serial number"},
               "port": 8883, "module": "drv_bambu", "cls": "Bambu",
               "help": "Turn on LAN mode on the printer. IP, serial number and access code are on its network screen."},
-    "elegoo": {"label": "Elegoo Centauri / SDCP (Centauri Carbon, Saturn...)", "fields": ["ip"],
+    "elegoo": {"label": "Elegoo SDCP, experimental (Centauri Carbon, Saturn...)", "experimental": True, "fields": ["ip"],
                "labels": {}, "placeholders": {}, "port": 3030, "module": "drv_elegoo", "cls": "ElegooSDCP",
                "help": "The printer's IP address: Settings, Network on the printer."},
-    "duet": {"label": "Duet / RepRapFirmware", "fields": ["ip", "checkCode"],
+    "duet": {"label": "Duet / RepRapFirmware (experimental)", "experimental": True, "fields": ["ip", "checkCode"],
              "labels": {"checkCode": "Password (blank if none)"}, "placeholders": {}, "port": 80,
              "module": "drv_duet", "cls": "Duet",
              "help": "The board's IP address, plus its password if you set one."},

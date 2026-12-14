@@ -10,7 +10,8 @@ long as its bed has room.
 import math
 import struct
 
-BUSY = {"printing", "paused", "pausing", "busy", "heating", "resuming", "starting"}
+BUSY = {"printing", "paused", "pause", "pausing", "busy", "heating", "resuming", "starting",
+        "calibrate_doing", "canceling", "cancelling", "downloading", "loading"}
 GAP = 8   # mm between copies on the bed (arrange spacing plus a little brim)
 
 
