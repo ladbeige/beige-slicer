@@ -314,6 +314,9 @@ h3 { font: 900 26px/1.05 var(--font); letter-spacing: -0.035em; }
 .fleetrow .progress { margin: 6px 0; }
 .form label { display: grid; gap: 5px; font-size: 13px; font-weight: 700; }
 .form input, .form select, .wset input, .wset select { font: 500 14px var(--mono); padding: 9px 10px; border: 2px solid var(--ink); border-radius: 0; background: var(--stock); color: var(--ink); }
+/* Long preset names must not widen the dialog. */
+.form label, .form input, .form select { min-width: 0; max-width: 100%; }
+.form, #padd { grid-template-columns: minmax(0, 1fr); }
 .form input::placeholder, .wset input::placeholder { color: var(--muted); }
 .found { display: grid; gap: 6px; }
 .found .btn { justify-content: flex-start; }
@@ -583,7 +586,7 @@ setTimeout(() => { const b = document.getElementById('boot'); if (!b) return;
   <div class="optlabel">In 1.2</div>
   <ul>
     <li>Three tested printers: Flashforge AD5X, Creality K1C and Snapmaker U1.</li>
-    <li>Add your own printer from any Orca-based slicer, settings and all.</li>
+    <li>Add your printer: Creality, Flashforge and Snapmaker are built in, or bring one from any Orca-based slicer.</li>
     <li>Batch printing: lots of copies, split across your printers so they finish together.</li>
     <li>Find printers on my network: one button finds them all.</li>
     <li>Nozzle sizes: 0.4, 0.6 and 0.8, with layer heights to match.</li>
@@ -631,7 +634,7 @@ setTimeout(() => { const b = document.getElementById('boot'); if (!b) return;
     </div>
     <div id="pscanned"></div>
     <div class="form" id="padd" hidden style="border:2px solid var(--ink);padding:12px">
-      <p class="note" style="margin:0">Uses a printer and settings from an Orca-based slicer on this PC (OrcaSlicer, Orca-Flashforge, Snapmaker Orca, Bambu Studio). Your own saved presets are marked ★ and come first. Not in the list? Open that slicer, add your printer there, save, then come back.</p>
+      <p class="note" style="margin:0">Creality, Flashforge and Snapmaker are built into Beige. Other brands come from an Orca-based slicer on this PC (OrcaSlicer, Orca-Flashforge, Snapmaker Orca, Bambu Studio). Your own saved presets are marked ★ and come first. Not in the list? Open that slicer, add your printer there, save, then come back.</p>
       <label>Search <input id="paddq" placeholder="e.g. Kobra, Voron, K1" autocomplete="off"></label>
       <label>Printer <select id="paddm"></select></label>
       <label>Print settings <select id="paddp"></select></label>
@@ -4253,7 +4256,7 @@ D('paddbtn').onclick = async () => {
     D('paddm').replaceChildren(el('option', {}, 'Looking for printers…'));
     try { padd.found = (await api('/api/myprinters/find')).printers; } catch (e) { pmsg(e.message); return; }
   }
-  if (!padd.found.length) { pmsg('No Orca-based slicer with printers was found on this PC. Install OrcaSlicer, add your printer there, then try again.'); return; }
+  if (!padd.found.length) { pmsg('No printer profiles were found. Reinstall Beige Slicer, then try again.'); return; }
   fillAddList();
 };
 D('paddq').oninput = fillAddList;

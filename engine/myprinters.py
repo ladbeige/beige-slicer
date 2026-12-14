@@ -16,6 +16,8 @@ ORCA = "C:/Program Files/OrcaSlicer/orca-slicer.exe"
 
 # Orca-family slicers we can read presets from, and which program slices them.
 APPS = {
+    # Beige's own engine and profiles: nothing else to install.
+    "Beige": {"label": "Built into Beige", "exe": [str(BUNDLED_EXE)], "profiles": str(BUNDLED_PROFILES)},
     "OrcaSlicer": {"label": "OrcaSlicer", "exe": [ORCA]},
     "Orca-Flashforge": {"label": "Orca-Flashforge", "exe": [
         "C:/Program Files/Flashforge/Orca-Flashforge/orca-flashforge.exe",
@@ -142,7 +144,10 @@ def find():
             out.append({"app": app, "app_label": APPS[app]["label"], "name": name, "mine": hit["mine"],
                         "untested": bool(APPS[app].get("untested"))})
     # Their own presets first, then other installed slicers, then the built-in list.
-    return sorted(out, key=lambda m: (not m["mine"], m["app"] == "Beige", m["app_label"], m["name"].lower()))
+    # Within a printer the usual 0.4 nozzle comes first, so it's the one picked by default.
+    return sorted(out, key=lambda m: (not m["mine"], m["app"] == "Beige", m["app_label"],
+                                      re.sub(r"\s*[\d.]+ nozzle", "", m["name"].lower()),
+                                      "0.4 nozzle" not in m["name"], m["name"].lower()))
 
 
 def _compatible(app, machine, kind):

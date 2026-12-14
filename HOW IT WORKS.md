@@ -116,7 +116,7 @@ Your printer isn't one of the built-in three? See
 | Flashforge AD5X | Beige's built-in OrcaSlicer 2.5.3, AD5X profiles (Flashforge's 0.8 mm retraction kept) | Flashforge LAN API (IP, serial, check code) |
 | Creality K1C | Beige's built-in OrcaSlicer 2.5.3, K1C profiles | Creality stock firmware (IP) |
 | Snapmaker U1 | Beige's built-in OrcaSlicer 2.5.3, U1 profiles | Moonraker (IP) |
-| Your own | The Orca-based slicer you added it from | Moonraker, Creality, Flashforge, an experimental connection, or save the file |
+| Your own | Beige's built-in profiles, or the Orca-based slicer you added it from | Moonraker, Creality, Flashforge, an experimental connection, or save the file |
 
 The built-in engine lives in `orca\` and its profiles in `orca-profiles\`, both
 private to Beige. An OrcaSlicer you installed yourself is never used or changed
