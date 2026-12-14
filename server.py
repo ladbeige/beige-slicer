@@ -33,7 +33,7 @@ import timing  # noqa: E402
 import bedscan  # noqa: E402
 from paths import DATA  # noqa: E402
 
-VERSION = "1.3"
+VERSION = "1.4"
 
 PORT = 5185
 APP_DIR = ROOT / "app"
