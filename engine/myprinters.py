@@ -33,6 +33,11 @@ APPS = {
 DRIVERS = {k: {kk: vv for kk, vv in connect.driver_info(k).items() if kk != "port"}
            for k in connect.DRIVER_INFO}
 
+# Built-in printers that failed to set up or slice with engine 2.5.3: not offered.
+# (Someone's own slicer can still bring them in.)
+HIDDEN_BRANDS = {"BenFab", "Cubicon", "RH3D", "Wanhao"}
+HIDDEN = {"Prusa CORE One 0.8 nozzle", "Prusa CORE One L 0.8 nozzle", "Prusa MK4S 0.8 nozzle"}
+
 MATERIALS = ["PLA", "PLA-HS", "SILK", "MATTE", "PETG", "TPU", "ABS", "ASA"]
 _cache = {}
 _index_cache = {}
@@ -135,6 +140,8 @@ def find():
         if not _exe(app) or not _roots(app):
             continue
         for name, hit in _index(app).items():
+            if app == "Beige" and (name in HIDDEN or hit["vendor"] in HIDDEN_BRANDS):
+                continue
             data = hit["data"]
             if not hit["mine"]:
                 if str(data.get("instantiation", "true")).lower() != "true":

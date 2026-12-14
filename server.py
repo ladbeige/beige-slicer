@@ -55,28 +55,6 @@ DONE_STATES = {"completed", "complete", "finished", "cancel", "cancelled", "stop
 MAX_UPLOAD = 300 * 1024 * 1024
 
 
-FLEET_BOT = "http://127.0.0.1:5190/job"
-
-
-def tell_fleet_bot(pid, job):
-    """Let the Fleet Bot (Discord) know what was just sent: grams, goal, preview.
-    Best effort in the background; nothing happens if the bot isn't running."""
-    body = {"printer": pid, "file": job["filename"], "grams": job.get("grams"), "goal": job.get("goal"),
-            "estimate": job.get("est_print")}
-    if job.get("thumb"):
-        body["preview_base64"] = base64.b64encode(job["thumb"]).decode()
-
-    def post():
-        import urllib.request
-        try:
-            req = urllib.request.Request(FLEET_BOT, data=json.dumps(body).encode(), method="POST",
-                                         headers={"Content-Type": "application/json"})
-            urllib.request.urlopen(req, timeout=3).read()
-        except OSError:
-            pass
-    threading.Thread(target=post, daemon=True).start()
-
-
 CONFIG_LOCK = threading.RLock()  # a read during a write would look like "no settings" and get saved over them
 
 
@@ -753,7 +731,7 @@ class Handler(BaseHTTPRequestHandler):
         JOBS[job_id] = {"gcode": result["gcode"], "filename": file_name(name), "printer": pid,
                         "start": settings.get("start") or {}, "est_print": st.get("time"),
                         "bed_temp": st.get("bed_temp"), "grams": st.get("grams"),
-                        "goal": settings.get("goal"), "thumb": thumb}
+                        "goal": settings.get("goal")}
         return self._json({"job": job_id, "filename": JOBS[job_id]["filename"], "printer": pid,
                            "stats": result["stats"], "notes": result["notes"]})
 
@@ -911,7 +889,7 @@ class Handler(BaseHTTPRequestHandler):
             JOBS[job_id] = {"gcode": res["gcode"], "filename": fname, "printer": r["id"],
                             "start": r["settings"].get("start") or {}, "est_print": st.get("time"),
                             "bed_temp": st.get("bed_temp"), "grams": st.get("grams"),
-                            "goal": r["settings"].get("goal"), "thumb": thumb, "batch": batch_id,
+                            "goal": r["settings"].get("goal"), "batch": batch_id,
                             "slot": None if (r["slot"] or {}).get("in_file") else r["slot"], "copies": fit}
             try:
                 preview = base64.b64encode(plateview.render_plate(
@@ -950,7 +928,6 @@ class Handler(BaseHTTPRequestHandler):
                                 level=opts.get("bed", "normal") == "normal", flow=False)
                 except connect.PrinterError as e:
                     raise connect.PrinterError(leftover_job_hint(printer, e))
-                tell_fleet_bot(pid, job)
                 timing.track(pid, lambda pdef=pdef, pc=pc: connect.connect(pdef, pc).status(), {
                     "file": job["filename"], "bed": opts.get("bed", "normal"), "soak": int(opts.get("soak") or 0),
                     "flow": False, "bed_temp": job.get("bed_temp"), "est_print": job.get("est_print")})
@@ -977,7 +954,6 @@ class Handler(BaseHTTPRequestHandler):
             raise connect.PrinterError(leftover_job_hint(printer, e))
         if start and result.get("ok", True):
             LAST_SENT.update(job=job_id, filename=job["filename"])
-            tell_fleet_bot(pid, job)
             # Time this print in the background so later estimates use real numbers.
             opts = job.get("start") or {}
             timing.track(pid, lambda: connect.connect(pdef, cfg).status(), {
