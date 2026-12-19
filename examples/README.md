@@ -1,4 +1,4 @@
-# Test models
+# Sample models
 
 | File | What it tests | Expected in the app |
 |---|---|---|

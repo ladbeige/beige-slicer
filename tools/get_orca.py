@@ -1,7 +1,7 @@
 """Download the slicing engine Beige Slicer uses: OrcaSlicer 2.5.3 (portable).
 
 The installer already includes it. Run this only when running Beige from the
-source code:  python get_orca.py
+source code:  python tools/get_orca.py
 
 It goes into the "orca" folder next to this file, private to Beige. An
 OrcaSlicer you installed yourself is never touched.
@@ -16,7 +16,7 @@ from pathlib import Path
 URL = ("https://github.com/OrcaSlicer/OrcaSlicer/releases/download/v2.5.3/"
        "OrcaSlicer_Windows_V2.5.3_x64_portable.zip")
 SHA256 = "b584b648c650e317fa506490317a57f38d1cf9b71d94656c717ce8ed395ea5e2"
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parents[1]   # the repo folder, not tools/
 DEST = HERE / "orca"
 
 

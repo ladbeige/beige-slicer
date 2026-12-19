@@ -4,7 +4,7 @@
 
 What goes in (from this repo, nothing else):
   - the app files git tracks (server.py, engine/, app/, orca-profiles/, docs, licences)
-  - orca/: OrcaSlicer 2.5.3 portable (python get_orca.py downloads it, checked by hash)
+  - orca/: OrcaSlicer 2.5.3 portable (python tools/get_orca.py downloads it, checked by hash)
   - python/: Python's official embeddable build plus Pillow, private to Beige
 
 Needs Inno Setup 6 (winget install JRSoftware.InnoSetup) and Python 3.12 with pip.
@@ -27,7 +27,7 @@ PY_URL = f"https://www.python.org/ftp/python/{PY_VER}/python-{PY_VER}-embed-amd6
 PY_SHA256 = "4acbed6dd1c744b0376e3b1cf57ce906f9dc9e95e68824584c8099a63025a3c3"
 PILLOW = "pillow==11.3.0"
 # Tracked files that are for developers, not for people installing the app.
-SKIP = ("installer/", "get_orca.py", "get_go2rtc.py", "requirements.txt", "Start Beige Slicer.vbs", ".gitignore", "test-models/")
+SKIP = ("installer/", "tools/", "docs/", "examples/", "requirements.txt", "Start Beige Slicer.vbs", ".gitignore")
 
 
 def version():
@@ -59,7 +59,7 @@ def fetch(url, dest, sha256=None):
 def main():
     ver = version()
     if not (REPO / "orca" / "orca-slicer.exe").is_file():
-        subprocess.run([sys.executable, str(REPO / "get_orca.py")], check=True)
+        subprocess.run([sys.executable, str(REPO / "tools" / "get_orca.py")], check=True)
 
     shutil.rmtree(STAGE, ignore_errors=True)
     STAGE.mkdir(parents=True)
@@ -81,7 +81,7 @@ def main():
 
     # 2b. go2rtc (MIT): the K1 camera photo for Discord posts.
     if not (REPO / "go2rtc" / "go2rtc.exe").is_file():
-        subprocess.run([sys.executable, str(REPO / "get_go2rtc.py")], check=True)
+        subprocess.run([sys.executable, str(REPO / "tools" / "get_go2rtc.py")], check=True)
     shutil.copytree(REPO / "go2rtc", STAGE / "go2rtc")
 
     # 3. Python, private to Beige: the official embeddable build plus Pillow.

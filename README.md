@@ -5,6 +5,8 @@ it's for (Everyday, Fast, Strong, Pretty) and press Print. Beige has
 OrcaSlicer's engine built in, with the printer makers' profiles and a few fixes
 found by printing on real printers, and sends the print over Wi-Fi.
 
+**[Download for Windows](https://github.com/ladbeige/beige-slicer/releases/latest)** (run the `BeigeSlicer-…-setup.exe`, nothing else to install)
+
 Made by [ladbeige on YouTube](https://www.youtube.com/@ladbeige). Free and open source (GPL-3.0).
 
 ## What it does
@@ -30,7 +32,7 @@ Made by [ladbeige on YouTube](https://www.youtube.com/@ladbeige). Free and open 
 - **Finds printers on your network** with one button.
 - **Add your printer.** OrcaSlicer's printer profiles are built in, so most
   printers need nothing else. Your own settings can come from an Orca-based slicer. See
-  [How to add your printer](How%20to%20add%20your%20printer.md).
+  [How to add your printer](docs/add-your-printer.md).
 
 ## Printers
 
@@ -75,7 +77,7 @@ time: click **More info**, then **Run anyway**.
 1. Install [Python 3.12+](https://www.python.org/downloads/) (tick "Add to PATH").
 2. Download this repo (green **Code** button, **Download ZIP**) and unzip it.
 3. In that folder, run `pip install -r requirements.txt`, then
-   `python get_orca.py` (downloads the engine, about 200 MB).
+   `python tools/get_orca.py` (downloads the engine, about 200 MB). For K1/K1C photos in Discord posts also run `python tools/get_go2rtc.py`.
 4. Double-click **Start Beige Slicer.vbs**.
 
 **Build the installer yourself:** `python installer/build.py` (needs
@@ -99,7 +101,7 @@ anywhere except to your own printers. The app only listens on your own PC
 
 ## How it works
 
-See [HOW IT WORKS](HOW%20IT%20WORKS.md).
+See [How it works](docs/how-it-works.md). Sample models to try are in [examples](examples/). Licences of bundled parts are in [THIRD-PARTY.md](THIRD-PARTY.md).
 
 ## Licence
 

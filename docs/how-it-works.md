@@ -7,7 +7,7 @@ it to the printer over Wi-Fi.
 ## Start it
 
 Open **Beige Slicer** from the Start menu (or, running from the source code,
-double-click **Start Beige Slicer.vbs**). The app opens in its own window, with
+double-click **Start Beige Slicer.vbs** in the main folder). The app opens in its own window, with
 no black command window. Close the window and everything stops.
 
 Your settings (printers, IPs, check codes, learned print times) live in
@@ -60,7 +60,7 @@ against stand-in (fake) printers, never a real one. Stay by the printer for the
 first send.
 
 Your printer isn't one of the built-in three? See
-[How to add your printer](How%20to%20add%20your%20printer.md).
+[How to add your printer](add-your-printer.md).
 
 ## What it does
 
@@ -135,7 +135,8 @@ for the built-in printers.
 - `app/index.html`: the whole app page
 - `engine/slicer.py`: flattens the Orca profiles and runs the slicer command line
 - `orca/`, `orca-profiles/`: the built-in OrcaSlicer engine and its printer profiles
-- `get_orca.py`: downloads the engine when running from source
+- `tools/get_orca.py`, `tools/get_go2rtc.py`: download the engine and the camera helper when running from source
+- `engine/discordlink.py`, `engine/watcher.py`, `engine/k1cam.py`, `engine/tray.py`, `engine/startup.py`: Print Lads (Discord posts), the tray icon and Start with Windows
 - `engine/connect.py`: Flashforge LAN API, Moonraker, Creality stock firmware,
   and the list of connection types
 - `engine/drv_*.py`: the experimental connections (OctoPrint, PrusaLink, Bambu,
