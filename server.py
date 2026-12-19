@@ -1,6 +1,6 @@
 """Beige Slicer: local app server.
 
-Run:  python server.py        (opens http://127.0.0.1:5185 in your browser)
+Run:  python server.py        (opens http://127.0.0.1:8075 in your browser)
 
 Only this PC can open it. It slices with the Orca-Flashforge engine already
 installed on this PC and sends prints to the printer over Wi-Fi.
@@ -14,6 +14,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.request
 import uuid
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -33,9 +34,10 @@ import timing  # noqa: E402
 import bedscan  # noqa: E402
 from paths import DATA  # noqa: E402
 
-VERSION = "1.4"
+VERSION = "1.5"
 
-PORT = 5185
+PORTS = range(8075, 8080)   # first free one is used; Discord knows all five
+PORT = 8075
 APP_DIR = ROOT / "app"
 CONFIG = DATA / "config.json"  # printer IP, serial and check code; stays on this PC
 PRINTERS = json.loads((ROOT / "engine" / "printers.json").read_text(encoding="utf-8"))
@@ -43,6 +45,11 @@ slicer.use_bundled(PRINTERS)  # Beige's own OrcaSlicer, when installed with it
 import myprinters  # noqa: E402
 import batch  # noqa: E402
 import netscan  # noqa: E402
+import discordlink  # noqa: E402
+import watcher as watcher_mod  # noqa: E402
+import startup  # noqa: E402
+import k1cam  # noqa: E402
+import tray as tray_mod  # noqa: E402
 import plateview  # noqa: E402
 from concurrent.futures import ThreadPoolExecutor  # noqa: E402
 PRINTERS.update(myprinters.load())   # printers people added themselves
@@ -248,6 +255,9 @@ def configured_printers():
     return out
 
 
+WATCHER = watcher_mod.Watcher(configured_printers, connect)   # posts to Discord when linked
+
+
 def leftover_job_hint(printer, err):
     """The AD5X says "busy" while its screen still shows the last job as
     cancelled or finished. Say what to tap instead of just "busy"."""
@@ -396,6 +406,12 @@ class Handler(BaseHTTPRequestHandler):
             if p == "/api/ping":
                 LAST_PING[0] = time.time()
                 return self._json({"ok": True})
+            if p == "/api/hello":    # how a second copy tells Beige from some other program on this port
+                return self._json({"app": "beige-slicer", "version": VERSION})
+            if p == "/discord/callback":
+                return self._discord_callback(parse_qs(url.query))
+            if p == "/api/discord":
+                return self._discord_status()
             if p == "/api/camera.jpg":
                 pid, pdef, cfg = current_printer()
                 printer = connect.connect(pdef, cfg)
@@ -618,6 +634,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._bedscan()
             if p == "/api/open":
                 return self._open()
+            if p.startswith("/api/discord/"):
+                return self._discord_post(p.rsplit("/", 1)[-1])
             return self._json({"error": "Unknown request"}, 404)
         except connect.PrinterError as e:
             return self._json({"error": str(e)}, 502)
@@ -731,7 +749,7 @@ class Handler(BaseHTTPRequestHandler):
         JOBS[job_id] = {"gcode": result["gcode"], "filename": file_name(name), "printer": pid,
                         "start": settings.get("start") or {}, "est_print": st.get("time"),
                         "bed_temp": st.get("bed_temp"), "grams": st.get("grams"),
-                        "goal": settings.get("goal")}
+                        "goal": settings.get("goal"), "thumb": thumb}
         return self._json({"job": job_id, "filename": JOBS[job_id]["filename"], "printer": pid,
                            "stats": result["stats"], "notes": result["notes"]})
 
@@ -954,6 +972,7 @@ class Handler(BaseHTTPRequestHandler):
             raise connect.PrinterError(leftover_job_hint(printer, e))
         if start and result.get("ok", True):
             LAST_SENT.update(job=job_id, filename=job["filename"])
+            WATCHER.note_job(pid, job["filename"], job.get("grams"), job.get("est_print"), job.get("goal"), job.get("thumb"))
             # Time this print in the background so later estimates use real numbers.
             opts = job.get("start") or {}
             timing.track(pid, lambda: connect.connect(pdef, cfg).status(), {
@@ -1011,6 +1030,58 @@ class Handler(BaseHTTPRequestHandler):
             raise connect.PrinterError(leftover_job_hint(printer, e))
         SCAN[0] = bedscan.Scan(cfg["ip"], points, lambda: connect.connect(pdef, cfg).status(), printer=pid).start()
         return self._json({"ok": True, "scan": SCAN[0].view()})
+
+    # ------------------------------------------------------------ Discord (Print Lads)
+    def _discord_status(self):
+        st = discordlink.public_status()
+        st["printers"] = [{"id": pid, "label": pdef["label"], "driver": pdef["connection"]["driver"]}
+                          for pid, pdef, _ in configured_printers() if pdef["connection"]["driver"] != "none"]
+        st["problems"] = {k: v for k, v in WATCHER.errors.items()}
+        st["startup"] = startup.is_on()
+        st["k1photo"] = k1cam.available()
+        st["port"] = PORT
+        return self._json(st)
+
+    def _discord_callback(self, q):
+        err = (q.get("error") or [""])[0]
+        try:
+            if err:
+                raise discordlink.DiscordError("You didn't allow it on Discord, so nothing was connected." if err == "access_denied"
+                                               else f"Discord said: {err}")
+            discordlink.finish((q.get("code") or [""])[0], (q.get("state") or [""])[0])
+            title, msg, ok = "Connected", "Print Lads is linked. You can close this tab and go back to Beige Slicer.", True
+        except discordlink.DiscordError as e:
+            title, msg, ok = "Not connected", str(e), False
+        page = (f"<!doctype html><meta charset=utf-8><title>{title}</title>"
+                "<body style='background:#000;color:#fff;font:18px system-ui;display:grid;place-items:center;height:100vh;margin:0'>"
+                f"<div style='max-width:30em;padding:2em'><h1 style='margin:0 0 .4em'>{title}</h1><p>{msg.replace('<', '&lt;')}</p></div>")
+        body = page.encode()
+        self.send_response(200 if ok else 400)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _discord_post(self, action):
+        body = self._json_body() if int(self.headers.get("Content-Length") or 0) else {}
+        if action == "connect":
+            webbrowser.open(discordlink.begin(PORT))
+            return self._json({"ok": True})
+        if action == "disconnect":
+            return self._json(discordlink.disconnect())
+        if action == "options":
+            if "startup" in body:
+                startup.set_on(bool(body["startup"]), ROOT / "server.py")
+            return self._json(discordlink.set_options(body))
+        if action == "test":
+            try:
+                discordlink.post(embed=discordlink.embed("", "Print Lads is connected. Your printers will talk here."),
+                                 username="Print Lads")
+            except discordlink.DiscordError as e:
+                return self._json({"error": str(e)}, 502)
+            return self._json({"ok": True})
+        raise ValueError("Unknown request.")
 
     def _open(self):
         """Open a link in the normal browser (only the maker's own channel)."""
@@ -1095,40 +1166,100 @@ def fix_shortcut():
         pass
 
 
-def already_running():
+def is_beige(port):
+    """True when what answers on this port is Beige Slicer, not some other program."""
     try:
-        socket.create_connection(("127.0.0.1", PORT), timeout=0.5).close()
-        return True
-    except OSError:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/hello", timeout=1) as r:
+            return json.loads(r.read()).get("app") == "beige-slicer"
+    except (OSError, ValueError):
         return False
 
 
+def pick_port():
+    """(port, already_running): Beige's own copy if one is up, else the first free port."""
+    for port in PORTS:
+        if is_beige(port):
+            return port, True
+    for port in PORTS:
+        try:
+            with socket.socket() as s:
+                s.bind(("127.0.0.1", port))
+            return port, False
+        except OSError:
+            continue
+    return None, False
+
+
+def keep_running():
+    """Keep watching after the window is closed? (Only once Discord is linked.)"""
+    st = discordlink.public_status()
+    return st["connected"] and st["enabled"] and st["background"]
+
+
 def main():
-    app_mode = "--app" in sys.argv          # hidden: no console, closes with the window
+    global PORT
+    app_mode = "--app" in sys.argv or "--background" in sys.argv   # hidden: no console
+    background = "--background" in sys.argv                        # tray only, no window
     open_browser = "--no-browser" not in sys.argv
-    url = f"http://127.0.0.1:{PORT}"
     if app_mode:
         # pythonw has no console: send messages and errors to a log file.
-        log = open(DATA / "server.log", "w", encoding="utf-8", buffering=1)
+        logfile = DATA / "server.log"     # a second launch must not wipe the running copy's log
+        log = open(logfile, "a" if logfile.exists() and logfile.stat().st_size < 500_000 else "w", encoding="utf-8", buffering=1)
         sys.stdout = sys.stderr = log
-        if already_running():
-            open_app_window(url)  # bring up another window on the running app
-            return
+    port, running = pick_port()
+    if port is None:
+        msg = (f"Beige Slicer needs one of the ports {PORTS[0]} to {PORTS[-1]} and they're all busy. "
+               "Close the program using them and try again.")
+        print(msg)
+        if app_mode and os.name == "nt":
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(None, msg, "Beige Slicer", 0x10)
+        return
+    PORT = port
+    url = f"http://127.0.0.1:{PORT}"
+    if running:
+        if not background:
+            open_app_window(url) if app_mode else webbrowser.open(url)   # another window on the running app
+        return
     httpd = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     print(f"Beige Slicer is running at {url}")
-    if app_mode:
+    WATCHER.start()
+    state = {"tray": None}
+
+    def quit_all():
+        k1cam.stop()
+        threading.Thread(target=httpd.shutdown, daemon=True).start()
+
+    def ensure_tray():
+        if state["tray"] is None and os.name == "nt":
+            t = tray_mod.Tray(APP_DIR / "beige.ico", "Beige Slicer: watching your printers", show_window, quit_all)
+            state["tray"] = t if t.start() else None
+            print("Tray icon:", "on" if state["tray"] else "could not be made")
+        return state["tray"] is not None
+
+    def wait_for_window(win):
+        if win is not None:
+            win.wait()                  # the app window was closed
+        else:
+            # Normal browser tab: stop once the page has stopped checking in.
+            LAST_PING[0] = time.time()
+            while time.time() - LAST_PING[0] < 150:   # hidden tabs only check in about once a minute
+                time.sleep(5)
+        if keep_running() and ensure_tray():
+            return                      # stay up in the tray, still posting
+        quit_all()
+
+    def show_window():
+        threading.Thread(target=lambda: wait_for_window(open_app_window(url)), daemon=True).start()
+
+    if background:
+        if not ensure_tray():
+            print("No tray icon could be made, so there is nothing to keep running.")
+            return
+    elif app_mode:
         win = open_app_window(url)
         threading.Thread(target=fix_shortcut, daemon=True).start()
-
-        def watch():
-            if win is not None:
-                win.wait()          # the app window was closed
-            else:
-                # Normal browser tab: stop once the page has stopped checking in.
-                while time.time() - LAST_PING[0] < 150:  # hidden tabs only check in about once a minute
-                    time.sleep(5)
-            httpd.shutdown()
-        threading.Thread(target=watch, daemon=True).start()
+        threading.Thread(target=lambda: wait_for_window(win), daemon=True).start()
     else:
         print("Leave this window open while you use it. Press Ctrl+C to stop.")
         if open_browser:
@@ -1138,6 +1269,9 @@ def main():
     except KeyboardInterrupt:
         pass
     httpd.server_close()
+    if state["tray"]:
+        state["tray"].stop()
+    k1cam.stop()
 
 
 if __name__ == "__main__":

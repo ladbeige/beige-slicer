@@ -82,6 +82,14 @@ time: click **More info**, then **Run anyway**.
 [Inno Setup 6](https://jrsoftware.org/isinfo.php)). It packs the app, the
 engine and Python's official embeddable build, all private to Beige.
 
+## Print Lads: your printers talk in Discord
+Press **Discord** (top right), then **Connect Discord**, pick a server and channel on Discord's page and press Authorize. Your printers then post when a print starts, at halfway and when it's done, with a picture. Failed or cancelled prints stay quiet. It only reads status and never controls a printer.
+
+- Posts go straight from your PC to your channel. Nothing goes through the developer. See [PRIVACY.md](PRIVACY.md) and [TERMS.md](TERMS.md).
+- Beige has to be running to post. It can keep watching from the tray (bottom right) after you close its window, and start with Windows if you tick that.
+- Photos: the Snapmaker U1 and other Klipper printers with a camera give a real photo. The K1C needs ffmpeg on the PC for a photo (Beige bundles go2rtc); without it, and for the AD5X, the post shows the model's preview.
+- Beige now uses port 8075 (or the next free one up to 8079).
+
 ## Your settings stay on your PC
 
 Printer IPs, check codes and learned print times are saved in

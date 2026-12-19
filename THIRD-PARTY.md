@@ -22,6 +22,7 @@ The installer also includes, unchanged:
 |---|---|---|
 | [Python](https://www.python.org) 3.12.10 embeddable build | `python/` | Python Software Foundation License, see `python/LICENSE.txt` |
 | [Pillow](https://python-pillow.org) 11.3 | `python/Lib/site-packages/` | MIT-CMU (HPND), see its `LICENSE` file |
+| [go2rtc](https://github.com/AlexxIT/go2rtc) 1.9.15 (downloaded by `get_go2rtc.py`): turns a Creality K1 camera into a photo for Discord posts | `go2rtc/` | MIT, see `go2rtc-LICENSE.txt` |
 
 Beige runs OrcaSlicer as a separate program. To bring your own printer across,
 it also reads presets from slicers you have installed (OrcaSlicer,

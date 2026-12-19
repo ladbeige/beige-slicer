@@ -444,7 +444,7 @@ setTimeout(() => { const b = document.getElementById('boot'); if (!b) return;
   <div class="view" id="view">
     <div class="topbar">
       <div class="brand"><svg viewBox="0 0 34 34" aria-hidden="true"><rect x="3" y="24" width="28" height="6" fill="currentColor"/><rect x="6" y="16" width="22" height="6" fill="currentColor"/><rect x="10" y="8" width="14" height="6" fill="#e2531b"/></svg><div class="word">Beige<br>Slicer<small>for AD5X, K1C, U1 and more<span class="by">made by <a href="https://www.youtube.com/@ladbeige" id="madeby" title="@ladbeige on YouTube">@ladbeige</a></span></small></div></div>
-      <span class="pills"><button class="pill" id="aboutbtn" title="About, what's new and settings">v1.4</button><button class="pill" id="watchbtn" title="Watch the printer">Watch</button>
+      <span class="pills"><button class="pill" id="aboutbtn" title="About, what's new and settings">v1.5</button><button class="pill" id="discordbtn" title="Your printers talk in your Discord channel">Discord</button><button class="pill" id="watchbtn" title="Watch the printer">Watch</button>
       <span class="fleetpills" id="fleetpills"><button class="pill cur" id="conn" title="Printer settings"><span class="dot" id="conndot"></span><b id="connname">Printer</b><span class="sep"> · </span><span id="connstate">checking</span></button></span></span>
     </div>
     <div class="empty" id="empty"><img src="me/printer.jpg" alt="" onerror="this.remove()"><b>Drop a model anywhere</b><span>STL or 3MF. Or grab one of mine on the right.</span></div>
@@ -568,7 +568,13 @@ setTimeout(() => { const b = document.getElementById('boot'); if (!b) return;
 <dialog id="adlg">
   <h3 style="margin-top:0">Beige Slicer <span class="ver" id="aver">1.3</span></h3>
   <p>Made by <a href="https://www.youtube.com/@ladbeige" id="madeby2">@ladbeige on YouTube</a> for my printers, and yours. Free and open source (GPL-3.0).</p>
-  <div class="optlabel">What's new in 1.4</div>
+  <div class="optlabel">What's new in 1.5</div>
+  <ul>
+    <li>Print Lads: link a Discord channel and your printers post when a print starts, is halfway and is done, with a picture. Posts go straight from this PC to your channel.</li>
+    <li>Beige can keep watching from the tray after you close its window, and start with Windows if you want.</li>
+    <li>The app now lives on port 8075 (or the next free one up to 8079).</li>
+  </ul>
+  <div class="optlabel">In 1.4</div>
   <ul>
     <li>Loads more printers built in: add yours without installing anything else.</li>
     <li>Guided mode: one step at a time, with a summary before it slices. Hit Open for everything on one page like before.</li>
@@ -610,6 +616,13 @@ setTimeout(() => { const b = document.getElementById('boot'); if (!b) return;
     <button class="btn" id="aprinter">Printer settings</button>
     <button class="btn primary" id="aclose">Close</button>
   </div>
+</dialog>
+
+<dialog id="ddlg">
+  <h3 style="margin-top:0">Print Lads <span class="ver">Discord</span></h3>
+  <p class="msg" id="dmsg" role="status" hidden></p>
+  <div id="dbody"></div>
+  <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn primary" id="dclose">Close</button></div>
 </dialog>
 
 <dialog id="bdlg">
@@ -2421,6 +2434,65 @@ document.getElementById('aforget').onclick = () => {
   try { indexedDB.deleteDatabase('beige'); } catch {}
   location.reload();
 };
+// ---------- Print Lads: Discord posts ----------
+const ddlg = document.getElementById('ddlg');
+let dstate = null, dtimer = null;
+function dsay(text) { const m = document.getElementById('dmsg'); m.textContent = text || ''; m.hidden = !text; }
+async function dRefresh() {
+  try { dstate = await api('/api/discord'); } catch { dstate = null; }
+  document.getElementById('discordbtn').textContent = dstate?.connected && !dstate.broken ? 'Discord · on' : 'Discord';
+  if (ddlg.open) renderDiscord();
+}
+async function dSet(opts) {
+  try { await postJSON('/api/discord/options', opts); dsay(''); } catch (e) { dsay(e.message); }
+  dRefresh();
+}
+function dTick(label, on, fn, note) {
+  const box = el('input', { type: 'checkbox' }); box.checked = !!on; box.onchange = () => fn(box.checked);
+  const l = el('label', { class: 'tick' }, box, ' ' + label);
+  return note ? el('div', {}, l, el('p', { class: 'note', style: 'margin:2px 0 0 26px' }, note)) : l;
+}
+function renderDiscord() {
+  const d = dstate, b = document.getElementById('dbody');
+  if (!d) { b.replaceChildren(el('p', {}, 'Couldn\'t read the settings. Is the app still running?')); return; }
+  if (!d.connected || d.broken) {
+    b.replaceChildren(
+      el('p', {}, d.broken ? 'The link to your channel stopped working (the webhook was deleted in Discord). Connect again to carry on.'
+        : 'Your printers can talk in your own Discord channel: a post when a print starts, one at halfway, and one when it\'s done, with a picture. If a print fails or is cancelled it stays quiet.'),
+      el('p', { class: 'note' }, 'Press Connect, pick your server and channel on Discord\'s page and press Authorize. Posts go straight from this PC to that channel. Nothing goes through anyone else, and Beige never sees your Discord login.'),
+      el('div', { class: 'row', style: 'gap:8px' }, el('button', { class: 'btn primary', onclick: async () => {
+        try { await postJSON('/api/discord/connect'); dsay('Finish on the Discord page that just opened…'); } catch (e) { dsay(e.message); }
+      } }, 'Connect Discord')));
+    return;
+  }
+  const rows = d.printers.map(p => {
+    const on = el('input', { type: 'checkbox' }); on.checked = !d.off.includes(p.id);
+    on.onchange = () => dSet({ off: d.printers.filter(q => q.id === p.id ? !on.checked : d.off.includes(q.id)).map(q => q.id) });
+    const nm = el('input', { type: 'text', placeholder: p.label, value: d.names[p.id] || '', maxlength: 32, style: 'width:14em' });
+    nm.onchange = () => dSet({ names: { ...d.names, [p.id]: nm.value.trim() } });
+    return el('div', { class: 'row', style: 'gap:10px;align-items:center;margin:4px 0' }, on, nm,
+      el('span', { class: 'note', style: 'margin:0' }, d.problems[p.id] ? 'can\'t reach it: ' + d.problems[p.id] : ''));
+  });
+  const k1 = d.printers.some(p => p.driver === 'creality_k1');
+  b.replaceChildren(
+    el('p', {}, 'Posting to ', el('b', {}, d.channel ? '#' + d.channel : 'your channel'), '.'),
+    el('div', { class: 'row', style: 'gap:8px' },
+      el('button', { class: 'btn', onclick: async () => { try { await postJSON('/api/discord/test'); dsay('Sent. Look in your channel.'); } catch (e) { dsay(e.message); } } }, 'Send a test message'),
+      el('button', { class: 'btn', onclick: async () => { if (confirm('Stop posting? The channel and its old posts stay as they are.')) { await postJSON('/api/discord/disconnect'); dRefresh(); } } }, 'Disconnect')),
+    el('div', { class: 'optlabel', style: 'margin-top:14px' }, 'Printers (tick to post, name is what shows)'),
+    ...rows,
+    el('div', { class: 'optlabel', style: 'margin-top:14px' }, 'Running'),
+    dTick('Post prints to Discord', d.enabled, v => dSet({ enabled: v })),
+    dTick('Keep watching from the tray when I close this window', d.background, v => dSet({ background: v }),
+      'Beige only sees your printers while it is running. Right-click its tray icon (bottom right) to quit.'),
+    dTick('Start with Windows', d.startup, v => dSet({ startup: v }), 'Starts quietly in the tray, no window.'),
+    ...(k1 && !d.k1photo ? [el('p', { class: 'note' }, 'K1C posts show the model\'s picture. For a real photo of the finished print, ffmpeg needs to be installed on this PC.')] : []));
+}
+document.getElementById('discordbtn').onclick = () => { dsay(''); ddlg.showModal(); dRefresh(); clearInterval(dtimer); dtimer = setInterval(dRefresh, 2500); };
+document.getElementById('dclose').onclick = () => ddlg.close();
+ddlg.addEventListener('close', () => clearInterval(dtimer));
+dRefresh();
+
 // My channel opens in the normal browser, not inside the app window.
 for (const id of ['madeby', 'madeby2']) document.getElementById(id).onclick = e => {
   e.preventDefault();

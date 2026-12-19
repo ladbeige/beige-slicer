@@ -27,7 +27,7 @@ PY_URL = f"https://www.python.org/ftp/python/{PY_VER}/python-{PY_VER}-embed-amd6
 PY_SHA256 = "4acbed6dd1c744b0376e3b1cf57ce906f9dc9e95e68824584c8099a63025a3c3"
 PILLOW = "pillow==11.3.0"
 # Tracked files that are for developers, not for people installing the app.
-SKIP = ("installer/", "get_orca.py", "requirements.txt", "Start Beige Slicer.vbs", ".gitignore", "test-models/")
+SKIP = ("installer/", "get_orca.py", "get_go2rtc.py", "requirements.txt", "Start Beige Slicer.vbs", ".gitignore", "test-models/")
 
 
 def version():
@@ -79,6 +79,11 @@ def main():
     # 2. The slicing engine.
     shutil.copytree(REPO / "orca", STAGE / "orca")
 
+    # 2b. go2rtc (MIT): the K1 camera photo for Discord posts.
+    if not (REPO / "go2rtc" / "go2rtc.exe").is_file():
+        subprocess.run([sys.executable, str(REPO / "get_go2rtc.py")], check=True)
+    shutil.copytree(REPO / "go2rtc", STAGE / "go2rtc")
+
     # 3. Python, private to Beige: the official embeddable build plus Pillow.
     zpath = CACHE / f"python-{PY_VER}-embed-amd64.zip"
     print("Python embeddable sha256:", fetch(PY_URL, zpath, PY_SHA256))
@@ -93,7 +98,7 @@ def main():
 
     # 4. Check the private Python can run the app's imports before packing it.
     out = subprocess.run([str(STAGE / "python" / "python.exe"), "-c",
-                          "import sys; sys.path.insert(0, 'engine'); import PIL, server, slicer, connect, batch, netscan; print('imports ok')"],
+                          "import sys; sys.path.insert(0, 'engine'); import PIL, server, slicer, connect, batch, netscan, discordlink, watcher, tray, k1cam, startup; print('imports ok')"],
                          cwd=STAGE, capture_output=True, text=True)
     print(out.stdout.strip() or out.stderr.strip())
     if out.returncode:

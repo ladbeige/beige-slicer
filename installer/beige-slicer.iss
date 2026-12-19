@@ -47,10 +47,15 @@ Type: filesandordirs; Name: "{app}\engine"
 Type: filesandordirs; Name: "{app}\app"
 Type: filesandordirs; Name: "{app}\orca"
 Type: filesandordirs; Name: "{app}\orca-profiles"
+Type: filesandordirs; Name: "{app}\go2rtc"
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\__pycache__"
 Type: filesandordirs; Name: "{app}\engine\__pycache__"
+
+[Registry]
+; Remove the optional "Start with Windows" entry if Beige made one.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "BeigeSlicer"; ValueType: none; Flags: uninsdeletevalue dontcreatekey
 
 [Icons]
 Name: "{userprograms}\Beige Slicer"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\server.py"" --app"; WorkingDir: "{app}"; IconFilename: "{app}\app\beige.ico"; Comment: "Slice and print on your 3D printers"
